@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { CalendarDays, Check, Circle, Flame, Settings, Timer } from 'lucide-react';
 import { useAppContext, useZenFlowAuth } from '../context/AppContext';
 import { activityArea, activityStreak, emptyActivity } from '../wellness/activity';
-import { breathLogArea, emptyBreathLog } from '../wellness/breathe/breathLog';
+import { breathingWeek, breathLogArea, emptyBreathLog } from '../wellness/breathe/breathLog';
 import { calmTechnique, relaxTechnique, type Technique } from '../wellness/breathe/techniques';
-import { recentDates, useDeviceData } from '../wellness/localData';
+import { useDeviceData } from '../wellness/localData';
 
 const featuredPractices = [
   { label: 'Gentle breath hold', technique: relaxTechnique, Icon: Timer, background: 'zen-accent' },
@@ -17,10 +17,8 @@ export function ProfileScreen({ onSettings, onBreathe }: { onSettings: () => voi
   const activity = useDeviceData(accountId, activityArea, emptyActivity);
   const practices = useDeviceData(accountId, breathLogArea, emptyBreathLog);
   const [view, setView] = useState<'stats' | 'progress'>('stats');
-  const dates = recentDates(7);
-  const calendarDays = dates.map(date => ({
-    date, label: new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' }),
-    seconds: practices.filter(practice => practice.date === date).reduce((sum, p) => sum + p.seconds, 0),
+  const calendarDays = breathingWeek(practices).map(day => ({
+    ...day, label: new Date(day.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' }),
   }));
   const markStep = Math.max(1, Math.ceil(Math.max(...calendarDays.map(day => day.seconds)) / 300));
   const chartMax = markStep * 300;

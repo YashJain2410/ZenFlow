@@ -35,10 +35,15 @@ function SignedInApp() {
   const { screen, navigate: openScreen, closeSettings } = useScreenNavigation();
   const [startTechnique, setStartTechnique] = useState<Technique>();
   const [breathingSession, setBreathingSession] = useState(false);
+  const [crisisStart, setCrisisStart] = useState<'breathing' | 'grounding'>('breathing');
   const main = useRef<HTMLElement>(null);
   const simpleMain = useRef<HTMLElement>(null);
   const { accountId, stressLevel, setStressLevel } = useAppContext();
-  const openCrisis = () => setStressLevel('crisis');
+  const startCrisis = (view: typeof crisisStart) => {
+    setCrisisStart(view);
+    setStressLevel('crisis');
+  };
+  const openCrisis = () => startCrisis('breathing');
   const crisis = stressLevel === 'crisis';
   const immersive = screen === 'relief' && breathingSession;
   const simplified = stressLevel === 'high';
@@ -60,16 +65,18 @@ function SignedInApp() {
     openScreen(screen);
   };
 
+  function openTechnique(technique: Technique) {
+    setStartTechnique(technique);
+    openScreen('relief');
+  }
+
   const renderScreen = () => {
     switch (screen) {
-      case 'home': return <HomeScreen onNavigate={navigate} />;
+      case 'home': return <HomeScreen onNavigate={navigate} onBreathe={openTechnique} onGrounding={() => startCrisis('grounding')} />;
       case 'tools': return <ToolsScreen onNavigate={navigate} />;
       case 'settings': return <SettingsScreen onBack={closeSettings} />;
       case 'relief': return <ReliefScreen startTechnique={startTechnique} onSessionChange={setBreathingSession} />;
-      case 'profile': return <ProfileScreen onSettings={() => navigate('settings')} onBreathe={technique => {
-        setStartTechnique(technique);
-        openScreen('relief');
-      }} />;
+      case 'profile': return <ProfileScreen onSettings={() => navigate('settings')} onBreathe={openTechnique} />;
       case 'insights': return (
         <div className="space-y-6">
           <CheckInScreen onRelief={() => navigate('relief')} />
@@ -91,7 +98,7 @@ function SignedInApp() {
     <div className="zen-shell flex flex-col text-on-surface selection:bg-accent/40">
       <AnimatePresence>
         {crisis && (
-          <CrisisScreen accountId={accountId} onExit={() => setStressLevel('normal')} />
+          <CrisisScreen accountId={accountId} initialView={crisisStart} onExit={() => setStressLevel('normal')} />
         )}
       </AnimatePresence>
 

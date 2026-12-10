@@ -1,5 +1,6 @@
 import { nextDayStressNudge } from './stressModel';
-import { recentDates } from '../localData';
+import { recordActivity } from '../activity';
+import { recentDates, updateDevice } from '../localData';
 
 export interface CheckIn {
   sleepHours?: number;
@@ -17,6 +18,16 @@ export interface CheckIn {
 
 export const checkInArea = 'anchor-check-ins';
 export const emptyCheckIns: Record<string, CheckIn> = {};
+export const checkInMoods = ['Steady', 'Neutral', 'Tense', 'Low'] as const;
+export type CheckInMood = typeof checkInMoods[number];
+
+export function saveCheckIn(accountId: string, day: string, observations: CheckIn, replaceObservations = false) {
+  updateDevice(accountId, checkInArea, emptyCheckIns, current => ({
+    ...current,
+    [day]: { ...(replaceObservations ? { weather: current[day]?.weather } : current[day]), ...observations },
+  }));
+  recordActivity(accountId, 'check-in', day);
+}
 
 const symptoms = [
   { name: 'sleep', weight: 3, value: (item: CheckIn) => item.sleepHours === undefined ? null : Math.max(0, Math.min(1, (7.5 - item.sleepHours) / 4)) },

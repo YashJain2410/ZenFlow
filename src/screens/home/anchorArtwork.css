@@ -1,0 +1,46 @@
+.anchor-hero {
+  background:
+    radial-gradient(ellipse at 82% 68%, color-mix(in srgb, var(--zen-accent) 64%, white), transparent 59%),
+    linear-gradient(127deg, #fdfaf7 3%, color-mix(in srgb, var(--zen-accent) 31%, white) 100%);
+}
+
+.anchor-visual {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.anchor-visual__orbit {
+  position: absolute;
+  inset: 0;
+  border: 1px solid #fffc;
+  border-radius: 50%;
+  box-shadow: 0 0 14px #fff4, inset 0 0 14px #fff4;
+  transform: rotate(-29deg) scaleY(.87);
+}
+
+.anchor-visual__orbit--middle { inset: 10%; transform: rotate(30deg) scaleY(.92); }
+.anchor-visual__orbit--inner { inset: 19%; transform: rotate(-29deg) scaleY(.86); }
+
+.anchor-visual__core {
+  position: absolute;
+  inset: 27%;
+  border: 1px solid #fffc;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 29% 24%, #fff 0%, #fffd 11%, transparent 56%),
+    linear-gradient(145deg, color-mix(in srgb, var(--zen-accent) 44%, white), var(--zen-accent) 74%);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--zen-accent) 76%, transparent), inset -12px -18px 22px #fff4;
+}
+
+.anchor-visual__point {
+  position: absolute;
+  right: 13%;
+  bottom: 23%;
+  width: 6%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 14px 3px #fff8;
+}

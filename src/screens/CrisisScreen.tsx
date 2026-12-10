@@ -27,8 +27,12 @@ const groundingSteps = [
   'Notice one thing you can taste.',
 ];
 
-export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit: () => void }) {
-  const [view, setView] = useState<'breathing' | 'grounding' | 'recovery'>('breathing');
+export function CrisisScreen({ accountId, onExit, initialView = 'breathing' }: {
+  accountId: string;
+  onExit: () => void;
+  initialView?: 'breathing' | 'grounding';
+}) {
+  const [view, setView] = useState<'breathing' | 'grounding' | 'recovery'>(initialView);
   const [audioOn, setAudioOn] = useState(() => readCrisisAudio(accountId));
   const [technique, setTechnique] = useState<'steady' | '478'>('steady');
   const [breath, setBreath] = useState(0);

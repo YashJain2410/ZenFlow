@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Card } from '../../components/UI';
 import { useAppContext } from '../../context/AppContext';
-import { recordActivity } from '../activity';
 import { dateKey, updateDevice, useDeviceData } from '../localData';
-import { buildWellnessOutlook, checkInArea, emptyCheckIns, type CheckIn } from './checkinData';
+import { buildWellnessOutlook, checkInArea, checkInMoods, emptyCheckIns, saveCheckIn, type CheckIn } from './checkinData';
 import { emptyJournal, journalArea } from '../recovery/Journal';
 import { EnvironmentalPanel } from './EnvironmentalPanel';
 import { mergeWearables, parseWearables } from './wearableImport';
@@ -40,11 +39,7 @@ export function CheckInScreen({ onRelief }: { onRelief: () => void }) {
   function save(data: CheckIn, form = false) {
     setError('');
     try {
-      updateDevice(accountId, checkInArea, emptyCheckIns, current => ({
-        ...current,
-        [day]: { ...(form ? { weather: current[day]?.weather } : current[day]), ...data },
-      }));
-      recordActivity(accountId, 'check-in', day);
+      saveCheckIn(accountId, day, data, form);
       setMessage(form ? 'Check-in saved on this device.' : 'Local conditions saved.');
       if (form) setTouched({});
       if (form && data.stress !== undefined && data.stress >= 3) setStressLevel('high');
@@ -124,7 +119,7 @@ export function CheckInScreen({ onRelief }: { onRelief: () => void }) {
               <select className="mt-1 block w-full rounded-lg border border-border bg-background p-2" name="mood" value={touched.mood ?? saved.mood ?? ''}
                 onChange={event => setTouched(draft => ({ ...draft, mood: event.target.value }))}>
                 <option value="">Choose mood</option>
-                {['Steady', 'Neutral', 'Tense', 'Low'].map(mood => <option key={mood}>{mood}</option>)}
+                {checkInMoods.map(mood => <option key={mood}>{mood}</option>)}
               </select>
             </label>
           </div>
