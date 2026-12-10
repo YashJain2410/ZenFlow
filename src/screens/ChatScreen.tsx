@@ -32,7 +32,10 @@ export const ChatScreen = ({ onNavigate, onSOS }: { onNavigate: (tab: Tab) => vo
       const response = await fetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: userMessage.text }),
+        body: JSON.stringify({
+          input: userMessage.text,
+          history: messages.slice(-8).map(message => ({ role: message.role, text: message.text.slice(0, 1000) })),
+        }),
         signal: AbortSignal.timeout(12000),
       });
 
@@ -51,6 +54,8 @@ export const ChatScreen = ({ onNavigate, onSOS }: { onNavigate: (tab: Tab) => vo
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight text-on-surface">How can we help?</h1>
         <p className="text-on-surface-variant text-lg">Chat with ZenBot or open guided relief.</p>
+        <p className="text-sm text-on-surface-variant">Messages you send and recent turns may be processed by Google Gemini.</p>
+        <Button variant="outline" onClick={() => onNavigate('community')}>Open Safe Space</Button>
       </section>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

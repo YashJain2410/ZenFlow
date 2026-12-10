@@ -1,11 +1,15 @@
 import { motion, AnimatePresence } from 'motion/react';
+import { activityArea, activityStreak, emptyActivity } from '../wellness/activity';
+import { useDeviceData } from '../wellness/localData';
+import type { Tab } from '../components/Navigation';
 import { Card, ProgressRing, Button } from '../components/UI';
 import { useAppContext } from '../context/AppContext';
 import { Wind, Brain, Target, AlertCircle, Flame, Sparkles, ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-export const HomeScreen = ({ onSOS, onNavigate }: { onSOS: () => void, onNavigate: (tab: any) => void }) => {
-  const { userName, calmScore, streak, mood, lastEntry, stressLevel, setStressLevel } = useAppContext();
+export const HomeScreen = ({ onSOS, onNavigate }: { onSOS: () => void, onNavigate: (tab: Tab) => void }) => {
+  const { accountId, userName, calmScore, mood, lastEntry, stressLevel, setStressLevel } = useAppContext();
+  const streak = activityStreak(useDeviceData(accountId, activityArea, emptyActivity));
 
   const isHighStress = stressLevel === 'high';
 
@@ -71,15 +75,20 @@ export const HomeScreen = ({ onSOS, onNavigate }: { onSOS: () => void, onNavigat
 
             <section className="space-y-4">
               <div className="flex justify-between items-center px-1">
-                <h2 className="text-xl font-bold text-on-surface">Quick Relief</h2>
+                <div aria-label="Wellness tools" className="mb-5 flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => onNavigate('recovery')}>Recovery</Button>
+                <Button variant="outline" onClick={() => onNavigate('reset')}>Mental reset</Button>
+                <Button variant="outline" onClick={() => onNavigate('community')}>Safe Space</Button>
+              </div>
+              <h2 className="text-xl font-bold text-on-surface">Quick Relief</h2>
                 <span className="text-xs text-primary font-bold">Fast Calming</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   { icon: Wind, label: 'Breathing', color: 'text-primary', bg: 'bg-primary/10', action: () => onNavigate('relief') },
-                  { icon: Brain, label: 'Grounding', color: 'text-tertiary', bg: 'bg-tertiary/10', action: () => onNavigate('relief') },
+                  { icon: Brain, label: 'Grounding', color: 'text-tertiary', bg: 'bg-tertiary/10', action: () => onSOS() },
                   { icon: Sparkles, label: 'Mantra Calm', color: 'text-primary', bg: 'bg-primary/15', action: () => onNavigate('mantra') },
-                  { icon: Target, label: 'Focus', color: 'text-secondary', bg: 'bg-secondary/10', action: () => onNavigate('relief') },
+                  { icon: Target, label: 'Focus', color: 'text-secondary', bg: 'bg-secondary/10', action: () => onNavigate('reset') },
                 ].map((item, i) => (
                   <Card 
                     key={i} 

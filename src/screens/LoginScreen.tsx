@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { OfflineReady } from '../wellness/OfflineReady';
 import { Button } from '../components/UI';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { Wind, Mail, Lock, ArrowRight, ChevronLeft } from 'lucide-react';
 import { useZenFlowAuth } from '../context/AppContext';
 
-export const LoginScreen = () => {
+export const LoginScreen = ({ onSOS, loadingAccount }: { onSOS: () => void; loadingAccount: boolean }) => {
   const [showEmailLogin, setShowEmailLogin] = useState(false);
   const [createAccount, setCreateAccount] = useState(false);
   const [email, setEmail] = useState('');
@@ -65,12 +66,15 @@ export const LoginScreen = () => {
         </div>
         
         <div className="space-y-3">
-          <h1 className="text-4xl font-bold tracking-tight text-primary">ZenFlow</h1>
+          <h1 className="text-4xl font-bold tracking-tight text-primary">PanicAnchor</h1>
           <p className="text-on-surface-variant text-lg font-medium leading-relaxed">
             Your calm companion for panic relief and mental wellness.
           </p>
         </div>
 
+        <Button variant="danger" size="lg" className="w-full" onClick={onSOS}>Open Crisis Mode</Button>
+        <OfflineReady />
+        {loadingAccount && <p role="status" className="text-sm">Loading account…</p>}
         <AnimatePresence mode="wait">
           {!showEmailLogin ? (
             <motion.div 
@@ -80,7 +84,7 @@ export const LoginScreen = () => {
               exit={{ opacity: 0, x: 20 }}
               className="w-full space-y-4 pt-8"
             >
-              {isFirebaseConfigured && <><Button
+              {isFirebaseConfigured && !loadingAccount && <><Button
                 size="lg" 
                 className="w-full py-6 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
                 onClick={handleGoogleLogin}

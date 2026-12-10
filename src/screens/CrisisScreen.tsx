@@ -1,336 +1,224 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { Phone, X } from 'lucide-react';
 import { Button } from '../components/UI';
-import { X, Phone, Volume2, VolumeX, Hand, Eye, Ear, Leaf, ZapOff, ShieldCheck } from 'lucide-react';
-import { cn } from '../lib/utils';
-import { useAppContext } from '../context/AppContext';
+import { formatTime } from '../lib/formatTime';
 import { dialablePhone, readContacts, readCrisisAudio } from '../services/crisisPreferences';
+import { recordActivity } from '../wellness/activity';
+import { readDevice, useDeviceData } from '../wellness/localData';
+import { CameraPulse } from '../wellness/crisis/CameraPulse';
+import { createCrisisSound } from '../wellness/crisis/crisisSound';
+import { emptyRecoveries, recoveryArea, saveRecovery, typicalRecoveryMinutes } from '../wellness/crisis/recoveryHistory';
+import { usePersonalVoice } from '../wellness/crisis/ShadowHero';
 
-type PanicPhase = 'distress' | 'breathing' | 'grounding' | 'recovery';
-const timings = { In: 4000, Hold: 7000, Out: 8000 };
+const steady = [
+  { text: 'Breathe in gently', seconds: 4 },
+  { text: 'Breathe out slowly', seconds: 6 },
+];
+const fourSevenEight = [
+  { text: 'Breathe in gently', seconds: 4 },
+  { text: 'Hold if comfortable', seconds: 7 },
+  { text: 'Breathe out slowly', seconds: 8 },
+];
+const groundingSteps = [
+  'Notice five things you can see.',
+  'Notice four things you can feel.',
+  'Notice three things you can hear.',
+  'Notice two things you can smell.',
+  'Notice one thing you can taste.',
+];
 
-export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
-  const { accountId } = useAppContext();
-  const [phase, setPhase] = useState<PanicPhase>('distress');
-  const [isAudioOn, setIsAudioOn] = useState(() => readCrisisAudio(accountId));
-  const [breathingPhase, setBreathingPhase] = useState<'In' | 'Hold' | 'Out'>('In');
-  const [timerSeconds, setTimerSeconds] = useState(300);
+export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit: () => void }) {
+  const [view, setView] = useState<'breathing' | 'grounding' | 'recovery'>('breathing');
+  const [audioOn, setAudioOn] = useState(() => readCrisisAudio(accountId));
+  const [technique, setTechnique] = useState<'steady' | '478'>('steady');
+  const [breath, setBreath] = useState(0);
   const [groundingStep, setGroundingStep] = useState(0);
-  const [showContacts, setShowContacts] = useState(false);
+  const [panel, setPanel] = useState<'support' | 'tools' | null>(null);
+  const [showCamera, setShowCamera] = useState(false);
+  const [pulse, setPulse] = useState<number | null>(null);
+  const [sound, setSound] = useState<'rain' | 'pulse' | null>(null);
+  const [audioError, setAudioError] = useState('');
+  const [startedAt] = useState(() => Date.now());
+  const [seconds, setSeconds] = useState(0);
+  const [minutes, setMinutes] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [contacts] = useState(() => readContacts(accountId));
-  const ttsTimeoutRef = useRef<number>(undefined);
-
-  const speak = useCallback((text: string) => {
-    if (!isAudioOn || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 0.8;
-    utterance.pitch = 1.1;
-    window.speechSynthesis.speak(utterance);
-  }, [isAudioOn]);
-
-  // Breathing Loop
-  useEffect(() => {
-    if (phase === 'breathing' || phase === 'distress') {
-      const loop = () => {
-        setBreathingPhase('In');
-        speak('Breathe in');
-        
-        ttsTimeoutRef.current = window.setTimeout(() => {
-          setBreathingPhase('Hold');
-          speak('Hold it');
-          
-          ttsTimeoutRef.current = window.setTimeout(() => {
-            setBreathingPhase('Out');
-            speak('Breathe out slowly');
-            
-            ttsTimeoutRef.current = window.setTimeout(loop, timings['Out']);
-          }, timings['Hold']);
-        }, timings['In']);
-      };
-      
-      loop();
-      return () => {
-        clearTimeout(ttsTimeoutRef.current);
-        window.speechSynthesis?.cancel();
-      };
-    }
-  }, [phase, speak]);
+  const recordedVoice = usePersonalVoice(accountId);
+  const [playingVoice, setPlayingVoice] = useState(false);
+  const voice = useRef<HTMLAudioElement>(null);
+  const releaseSound = useRef<() => void>(undefined);
+  const history = useDeviceData(accountId, recoveryArea, emptyRecoveries);
+  const usualMinutes = typicalRecoveryMinutes(history);
+  const phases = technique === 'steady' ? steady : fourSevenEight;
+  const breathPhase = phases[breath % phases.length];
+  const dismissedAudio = useRef(false);
+  const supportText = 'I could use support right now. Are you available to call or text?';
+  const cue = view === 'breathing' ? breathPhase.text
+    : view === 'grounding' ? groundingSteps[groundingStep] : 'Take your time.';
 
   useEffect(() => {
-    const end = Date.now() + 300_000;
-    const interval = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-      setTimerSeconds(remaining);
-      if (remaining === 0) window.clearInterval(interval);
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, []);
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 500);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
 
-  const formatTime = (s: number) => {
-    const m = Math.floor(s / 60);
-    const sec = s % 60;
-    return `${m}:${sec < 10 ? '0' : ''}${sec}`;
-  };
+  useEffect(() => {
+    if (view !== 'breathing') return;
+    const timer = window.setTimeout(() => setBreath(value => (value + 1) % phases.length), breathPhase.seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [view, breath, breathPhase.seconds, phases.length]);
 
-  const getPhaseMessage = () => {
-    switch(phase) {
-      case 'distress': return "Focus only on the circle.";
-      case 'breathing': return "You are doing great. Keep breathing.";
-      case 'grounding': return "Let's find 5 things you can see.";
-      case 'recovery': return "Take your time and notice how you feel.";
-      default: return "";
+  useEffect(() => {
+    if (!audioOn || playingVoice || !window.speechSynthesis) return;
+    const instruction = new SpeechSynthesisUtterance(cue);
+    instruction.rate = 0.84;
+    window.speechSynthesis.speak(instruction);
+    return () => window.speechSynthesis.cancel();
+  }, [audioOn, cue, playingVoice]);
+
+  useEffect(() => {
+    if (!recordedVoice.url || dismissedAudio.current || !readDevice(accountId, 'shadow-autoplay', false)) return;
+    dismissedAudio.current = true;
+    void voice.current?.play().catch(() => {});
+  }, [accountId, recordedVoice.url]);
+
+  useEffect(() => () => { releaseSound.current?.(); }, []);
+
+  function playPersonalVoice() {
+    if (playingVoice) voice.current?.pause();
+    else void voice.current?.play().catch(() => setAudioError('Could not play your recording.'));
+  }
+
+  function chooseSound(kind: 'rain' | 'pulse') {
+    releaseSound.current?.();
+    releaseSound.current = undefined;
+    setAudioError('');
+    if (sound === kind) {
+      setSound(null);
+      return;
     }
-  };
+    try {
+      releaseSound.current = createCrisisSound(kind, pulse);
+      setSound(kind);
+    } catch {
+      setSound(null);
+      setAudioError('Sound is unavailable on this device.');
+    }
+  }
 
-  const groundingSteps = [
-    { title: "5 things you SEE", icon: Eye, color: "text-blue-400" },
-    { title: "4 things you TOUCH", icon: Hand, color: "text-purple-400" },
-    { title: "3 things you HEAR", icon: Ear, color: "text-green-400" },
-    { title: "2 things you SMELL", icon: ZapOff, color: "text-yellow-400" },
-    { title: "1 thing you TASTE", icon: Leaf, color: "text-red-400" },
-  ];
+  function finish() {
+    if (!minutes) {
+      onExit();
+      return;
+    }
+    try {
+      const id = saveRecovery(accountId, startedAt, Number(minutes));
+      recordActivity(accountId, 'recovery', id);
+      onExit();
+    } catch {
+      setSaveError('Enter a whole number from 1 to 180 and check that device storage is available.');
+    }
+  }
 
   return (
-    <motion.div 
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-slate-950 flex flex-col items-center justify-between p-6 overflow-y-auto safe-area-inset"
-    >
-      {/* Background Calm Patterns */}
-      <div className="absolute inset-0 z-0 opacity-20 pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-[100px] animate-pulse"></div>
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-accent/20 rounded-full blur-[100px] animate-pulse" style={{ animationDelay: '2s' }}></div>
-      </div>
-
-      <header className="w-full relative z-10 flex justify-between items-center pt-8">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-error animate-pulse"></div>
-          <span className="text-[10px] font-bold text-white/40 uppercase tracking-[0.3em]">Crisis Mode Active</span>
+    <section aria-label="Crisis Mode" className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950 px-5 py-[max(1rem,env(safe-area-inset-top))] text-white">
+      <div className="mx-auto flex min-h-full max-w-md flex-col gap-5 pb-6">
+        <header className="flex items-center justify-between gap-3">
+          <h1 className="text-xl font-bold">Crisis Mode</h1>
+          <button type="button" onClick={onExit} aria-label="Exit crisis mode" className="rounded-full bg-white/10 p-3"><X /></button>
+        </header>
+        <div className="text-sm text-slate-300">
+          Guided time: {formatTime(seconds)}
+          {usualMinutes !== null && <p>In your past logs, recovery took about {usualMinutes} minutes.</p>}
         </div>
-        <div className="flex gap-2">
-          <button 
-            aria-label={isAudioOn ? "Mute voice guidance" : "Enable voice guidance"}
-            onClick={() => setIsAudioOn(!isAudioOn)}
-            className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60"
-          >
-            {isAudioOn ? <Volume2 size={20} /> : <VolumeX size={20} />}
-          </button>
-          <button 
-            aria-label="Exit crisis mode"
-            onClick={onExit}
-            className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60"
-          >
-            <X size={20} />
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full flex flex-col items-center justify-center relative z-10 py-8 space-y-6">
-        
-        {/* Progress Timeline (Hope Engine) */}
-        <div className="w-full max-w-xs space-y-4">
-          <div className="flex justify-between items-end">
-            <div className="text-left">
-              <h2 className="text-lg font-bold text-white leading-tight">Guided calming session</h2>
-            </div>
-            <div className="text-right">
-              <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-1">Time Left</p>
-              <p className="text-xl font-mono text-primary font-bold">{formatTime(timerSeconds)}</p>
+        {view === 'breathing' && (
+          <div className="grid min-h-48 place-items-center text-center">
+            <div className={`grid h-40 w-40 place-items-center rounded-full bg-emerald-900 px-5 text-xl font-bold ring-4 ring-emerald-400/30 motion-safe:transition-transform ${breathPhase === phases[0] ? 'motion-safe:scale-105' : ''}`}>
+              <span>{cue}</span>
             </div>
           </div>
-          <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-            <motion.div 
-              initial={{ width: '100%' }}
-              animate={{ width: `${(timerSeconds / 300) * 100}%` }}
-              className="h-full bg-gradient-to-r from-primary to-accent"
-            />
-          </div>
-        </div>
-
-        {/* Adaptive Content Area */}
-        <div className="relative flex flex-col items-center justify-center w-full min-h-[260px]">
-          
-          <AnimatePresence mode="wait">
-            {phase === 'distress' || phase === 'breathing' ? (
-              <motion.div 
-                key="breathing"
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.2 }}
-                className="relative flex items-center justify-center"
-              >
-                {/* 4-7-8 Breathing Circle */}
-                <motion.div
-                  animate={{
-                    scale: breathingPhase === 'In' ? 1.6 : breathingPhase === 'Hold' ? 1.6 : 1,
-                  }}
-                  transition={{
-                    duration: timings[breathingPhase] / 1000,
-                    ease: "easeInOut"
-                  }}
-                  className="w-48 h-48 md:w-56 md:h-56 rounded-full bg-gradient-to-br from-primary via-primary/80 to-accent flex items-center justify-center relative shadow-[0_0_80px_rgba(141,168,145,0.3)]"
-                >
-                  <div className="absolute inset-0 rounded-full border-4 border-white/20"></div>
-                  <div className="text-center z-10">
-                    <span className="text-2xl font-black text-white uppercase tracking-tighter drop-shadow-md">
-                      {breathingPhase === 'In' ? 'Inhale' : breathingPhase === 'Hold' ? 'Hold' : 'Exhale'}
-                    </span>
-                  </div>
-                </motion.div>
-
-                {/* Pulse Rings */}
-                {[1, 2].map((i) => (
-                  <motion.div
-                    key={i}
-                    animate={{
-                      scale: breathingPhase === 'In' ? [1, 2.5] : [1, 1],
-                      opacity: breathingPhase === 'In' ? [0.4, 0] : 0
-                    }}
-                    transition={{
-                      duration: timings['In'] / 1000,
-                      repeat: Infinity,
-                      delay: i * 0.5
-                    }}
-                    className="absolute w-48 h-48 rounded-full border-2 border-primary/30 pointer-events-none"
-                  />
-                ))}
-              </motion.div>
-            ) : phase === 'grounding' ? (
-              <motion.div 
-                key="grounding"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
-                className="w-full max-w-sm"
-              >
-                <div className="text-center mb-8">
-                  <h3 className="text-4xl font-black text-white mb-2">Focus on Reality</h3>
-                  <p className="text-white/40 text-sm">Ground yourself in the present moment.</p>
-                </div>
-
-                <div className="space-y-4">
-                  {groundingSteps.map((step, idx) => (
-                    <motion.div
-                      key={idx}
-                      initial={{ opacity: 0, x: -20 }}
-                      animate={{ 
-                        opacity: idx <= groundingStep ? 1 : 0.2, 
-                        x: 0,
-                        scale: idx === groundingStep ? 1.05 : 1
-                      }}
-                      className={cn(
-                        "p-5 rounded-3xl flex items-center gap-4 transition-all border",
-                        idx === groundingStep ? "bg-white/10 border-white/20 shadow-xl" : "bg-white/5 border-transparent"
-                      )}
-                      onClick={() => idx === groundingStep && setGroundingStep(prev => prev < 4 ? prev + 1 : prev)}
-                    >
-                      <div className={cn("w-12 h-12 rounded-full flex items-center justify-center bg-white/5", step.color)}>
-                        <step.icon size={24} />
-                      </div>
-                      <span className="flex-1 font-bold text-white text-lg">{step.title}</span>
-                      {idx < groundingStep && <ShieldCheck className="text-primary" />}
-                    </motion.div>
-                  ))}
-                </div>
-              </motion.div>
-            ) : (
-              <motion.div 
-                key="recovery"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="text-center space-y-8"
-              >
-                <div className="w-32 h-32 rounded-full bg-primary/20 flex items-center justify-center mx-auto mb-6">
-                  <ShieldCheck size={64} className="text-primary" />
-                </div>
-                <div className="space-y-2">
-                  <h2 className="text-5xl font-black text-white">You Made It.</h2>
-                  <p className="text-white/60 text-lg">Take your time. You can continue grounding if that helps.</p>
-                </div>
-                <Button size="lg" className="px-12 py-6 text-xl rounded-full" onClick={onExit}>
-                  Complete Session
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-      </main>
-
-      <footer className="w-full max-w-md relative z-10 pb-12 flex flex-col gap-6">
-        
-        {/* Affirmation Text */}
-        <div className="text-center h-8 flex items-center justify-center">
-          <AnimatePresence mode="wait">
-            <motion.p 
-              key={getPhaseMessage()}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="text-sm font-medium text-white/60 italic px-6 text-center"
-            >
-              {getPhaseMessage()}
-            </motion.p>
-          </AnimatePresence>
-        </div>
-
-        {/* Adaptive Controls */}
-        <div className="grid grid-cols-2 gap-4">
-          {phase === 'distress' || phase === 'breathing' ? (
-            <>
-              <Button
-                variant="danger"
-                className="py-6 rounded-3xl flex flex-col items-center gap-1"
-                aria-expanded={showContacts}
-                onClick={() => setShowContacts(!showContacts)}
-              >
-                <Phone size={24} />
-                <span className="text-[10px] font-black uppercase tracking-tight">Call for support</span>
-              </Button>
-              <Button 
-                variant="secondary" 
-                className="py-6 rounded-3xl flex flex-col items-center gap-1 bg-white/10 hover:bg-white/20 border-white/5 text-white"
-                onClick={() => { setGroundingStep(0); setPhase('grounding'); }}
-              >
-                <Hand size={24} />
-                <span className="text-[10px] font-black uppercase tracking-tight">Grounding</span>
-              </Button>
-            </>
-          ) : phase === 'grounding' ? (
-            <>
-              <Button 
-                variant="ghost"
-                className="py-6 rounded-3xl text-white/40"
-                onClick={() => setPhase('breathing')}
-              >
-                Back to Breathing
-              </Button>
-              <Button 
-                variant="primary" 
-                className="py-6 rounded-3xl bg-primary text-white"
-                onClick={() => groundingStep === 4 ? setPhase('recovery') : setGroundingStep(s => s + 1)}
-              >
-                {groundingStep === 4 ? "Done" : "Next (Tap to progress)"}
-              </Button>
-            </>
-          ) : null}
-        </div>
-        {showContacts && (
-          <section aria-label="Support options" className="space-y-3 rounded-2xl border border-white/20 p-4 text-white">
-            <p className="text-sm">If you are in immediate danger, call your local emergency services.</p>
-            {contacts.length === 0 && (
-              <p className="text-sm text-white/75">You can add trusted contacts in Settings.</p>
-            )}
-            {contacts.map(contact => (
-              <a key={contact.phone + contact.name} href={`tel:${dialablePhone(contact.phone)}`} className="flex items-center gap-2 rounded-lg bg-white/10 px-4 py-3">
-                <Phone size={16} /> Call {contact.name}
-              </a>
-            ))}
-          </section>
         )}
-      </footer>
-    </motion.div>
+        {view === 'grounding' && (
+          <div className="space-y-4 rounded-3xl bg-white/10 p-6" aria-live="polite">
+            <p className="text-sm text-slate-300">Grounding · {groundingStep + 1} of 5</p>
+            <p className="text-2xl font-bold">{cue}</p>
+            <Button onClick={() => groundingStep < 4 ? setGroundingStep(groundingStep + 1) : setView('recovery')}>
+              {groundingStep < 4 ? 'Next sense' : 'Finish grounding'}
+            </Button>
+          </div>
+        )}
+        {view === 'recovery' && (
+          <form className="space-y-4 rounded-3xl bg-white/10 p-6" onSubmit={event => { event.preventDefault(); finish(); }}>
+            <h2 className="text-xl font-bold">How long until you began to feel steadier?</h2>
+            <label className="block">Minutes (optional)
+              <input className="mt-1 block w-full rounded-lg bg-slate-900 p-3" type="number" min="1" max="180"
+                step="1" value={minutes} onChange={event => setMinutes(event.target.value)} />
+            </label>
+            {saveError && <p role="alert">{saveError}</p>}
+            <Button type="submit">{minutes ? 'Save recovery and exit' : 'Finish without saving'}</Button>
+          </form>
+        )}
+        {view !== 'recovery' && (
+          <div className="grid grid-cols-2 gap-3">
+            <Button className="bg-emerald-800 text-white" onClick={() => {
+              if (view === 'breathing') { setGroundingStep(0); setView('grounding'); }
+              else setView('breathing');
+            }}>
+              {view === 'breathing' ? 'Grounding' : 'Breathing'}
+            </Button>
+            <Button variant="secondary" onClick={() => setView('recovery')}>I feel steadier</Button>
+          </div>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <Button variant="danger" aria-expanded={panel === 'support'} onClick={() => setPanel(panel === 'support' ? null : 'support')}>
+            <Phone size={18} /> Call for support
+          </Button>
+          <Button variant="secondary" aria-pressed={audioOn} onClick={() => setAudioOn(!audioOn)}>
+            {audioOn ? 'Mute instructions' : 'Speak instructions'}
+          </Button>
+          {recordedVoice.url && <Button variant="secondary" onClick={playPersonalVoice}>
+            {playingVoice ? 'Pause my calm voice' : 'Play my calm voice'}
+          </Button>}
+          <Button variant="secondary" aria-expanded={panel === 'tools'} onClick={() => { setPanel(panel === 'tools' ? null : 'tools'); setShowCamera(false); }}>
+            Audio and tools
+          </Button>
+        </div>
+        {panel === 'support' && (
+          <div aria-label="Support options" className="space-y-3 rounded-2xl bg-white/10 p-4">
+            <p>If you are in immediate danger or have severe or unusual symptoms, call your local emergency services.</p>
+            {contacts.length === 0 && <p className="text-sm text-slate-300">You can add trusted contacts in Settings.</p>}
+            {contacts.map(contact => {
+              const phone = dialablePhone(contact.phone);
+              return (
+                <div key={contact.phone + contact.name} className="flex flex-wrap gap-2">
+                  <a className="rounded-lg bg-slate-800 p-3" href={`tel:${phone}`}>Call {contact.name}</a>
+                  <a className="rounded-lg bg-slate-800 p-3" href={`sms:${phone}?body=${encodeURIComponent(supportText)}`}>Text {contact.name}</a>
+                </div>
+              );
+            })}
+            {contacts.length > 0 && <p className="text-sm text-slate-300">Your phone opens the call or message. You choose whether to send it. Suggested message: “{supportText}”</p>}
+          </div>
+        )}
+        {panel === 'tools' && (
+          <div className="space-y-3 rounded-2xl bg-white/10 p-4">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" aria-pressed={sound === 'rain'} onClick={() => chooseSound('rain')}>Rain sound</Button>
+              <Button variant="secondary" aria-pressed={sound === 'pulse'} onClick={() => chooseSound('pulse')}>
+                {pulse ? 'Pulse-paced sound' : 'Soft rhythm'}
+              </Button>
+              <Button variant="secondary" onClick={() => { setTechnique(technique === 'steady' ? '478' : 'steady'); setBreath(0); }}>
+                {technique === 'steady' ? 'Try 4-7-8' : 'Use gentle breathing'}
+              </Button>
+              <Button variant="secondary" onClick={() => { setPulse(null); setShowCamera(!showCamera); }}>
+                {showCamera ? 'Hide camera pulse' : 'Camera pulse estimate'}
+              </Button>
+            </div>
+            {showCamera && <CameraPulse onReading={setPulse} />}
+          </div>
+        )}
+        {audioError && <p role="alert">{audioError}</p>}
+        {recordedVoice.url && <audio ref={voice} src={recordedVoice.url}
+          onPlay={() => setPlayingVoice(true)} onPause={() => setPlayingVoice(false)} onEnded={() => setPlayingVoice(false)} />}
+      </div>
+    </section>
   );
-};
+}

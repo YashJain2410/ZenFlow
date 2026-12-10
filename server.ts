@@ -3,6 +3,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import path from 'node:path';
 import mongoose from 'mongoose';
 import mantraRoutes from './src/backend/routes/mantraRoutes';
+import anchorRoutes from './src/backend/routes/anchorRoutes';
 import geminiRoutes from './src/backend/routes/geminiRoutes';
 
 const app = express();
@@ -12,6 +13,7 @@ const api = express.Router();
 api.use(express.json({ limit: '32kb' }));
 api.use('/mantra/sessions', mantraRoutes);
 api.use('/gemini', geminiRoutes);
+api.use('/anchor', anchorRoutes);
 api.use((_req, res) => res.status(404).json({ error: 'API route not found' }));
 
 const handleApiError: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -39,7 +41,12 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const clientPath = path.resolve(__dirname, 'client');
-    app.use(express.static(clientPath));
+    app.use(express.static(clientPath, {
+      setHeaders(res, file) {
+        if (file.endsWith('sw.js')) res.set('Cache-Control', 'no-cache');
+        if (file.includes(path.sep + 'assets' + path.sep)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    }));
     app.get('*', (req, res, next) => {
       if (path.extname(req.path) || !req.accepts('html')) return next();
       res.sendFile(path.join(clientPath, 'index.html'));
@@ -47,15 +54,15 @@ async function startServer() {
   }
 
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`ZenFlow listening on http://localhost:${port}`);
+    console.log(`PanicAnchor listening on http://localhost:${port}`);
   });
   server.on('error', error => {
-    console.error('Could not start ZenFlow:', error.message);
+    console.error('Could not start PanicAnchor:', error.message);
     process.exit(1);
   });
 }
 
 startServer().catch(error => {
-  console.error('Could not start ZenFlow:', error.message);
+  console.error('Could not start PanicAnchor:', error.message);
   process.exit(1);
 });

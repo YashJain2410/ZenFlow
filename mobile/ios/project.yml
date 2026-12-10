@@ -1,0 +1,23 @@
+name: PanicAnchorHealth
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  PanicAnchorHealth:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.panicanchor.health-export
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: PanicAnchor Health
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Export daily sleep, resting heart rate and HRV to a file you can import into PanicAnchor.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        CODE_SIGN_ENTITLEMENTS: Health.entitlements
+    dependencies:
+      - sdk: HealthKit.framework

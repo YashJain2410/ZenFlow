@@ -1,59 +1,73 @@
-# ZenFlow
+# PanicAnchor
 
-ZenFlow offers guided breathing, grounding, journaling, and mantra practice. Crisis Mode provides calming exercises and opens your device’s dialer for saved contacts.
+PanicAnchor offers breathing and grounding for difficult moments, a private wellness journal, exposure planning, and guided practice. Crisis Mode is available without signing in. In an emergency, call your local emergency services.
+
+See the [blueprint audit](docs/blueprint-coverage.md) for what changed, how each feature works, and what still needs device or clinical verification.
 
 ## Run locally
 
-Use Node.js 20.19 or later and npm.
+Use Node.js 20.19 or later and Python 3.9 or later.
 
 ```sh
 npm ci
-cp .env.example .env
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp -n .env.example .env
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Select **Try the demo** to use ZenFlow with browser-local data. You can configure the cloud integrations independently.
-
-## Cloud configuration
-
-| Integration | Local configuration | Used for |
-| --- | --- | --- |
-| Firebase Authentication and Firestore | Copy your Firebase web app settings into the matching `VITE_FIREBASE_*` variables. Set `VITE_FIREBASE_DATABASE_ID` if the app uses a named database. | Account sign-in, profile, diary, exposure activity, and fallback practice history |
-| MongoDB | Set `MONGODB_URI` to a database connection string. The database user needs read and write access and permission to create indexes. | Syncing mantra practice history across devices |
-| Google Gemini | Set the server-side `GEMINI_API_KEY`. Override `GEMINI_MODEL` or `GEMINI_REQUESTS_PER_MINUTE` if needed. | ZenBot and mantra guidance, with local fallback guidance when unavailable |
-
-Enable the Firebase sign-in providers you use and add the application’s hostnames to the Firebase Authentication authorized domains. The API verifies Firebase ID tokens against `VITE_FIREBASE_PROJECT_ID`. It does not need a shared JWT secret or a Firebase service account for verification.
-
-Deploy the included owner-only Firestore rules to the same database the client uses. For the default database, run `firebase deploy --only firestore:rules --project <project-id>`. For a named database, configure the Firestore entry in `firebase.json` as an array with the database ID and rules file, then deploy to that database. [Firebase guidance for multiple databases](https://firebase.google.com/docs/firestore/manage-databases#deploy_rules)
-
-The Firebase web API key is part of the client configuration. Keep the Gemini key and MongoDB connection string in `.env` or the deployment’s secret store.
+Open [localhost:3000](http://localhost:3000). Select **Try the demo** for local use. The launch script starts the web server and a loopback-only FastAPI process. For a deployment that manages the processes separately, set `PANICANCHOR_API_URL` and run `npm run api` separately or point the web process to the internal FastAPI service.
 
 ## Build and verify
 
 ```sh
 npm run lint
 npm test
+python -m pip install -r requirements-test.txt
+python -m unittest discover -s tests -p 'test_*.py'
 npm run build
 npm start
 ```
 
-The Express server serves the built browser assets from `dist/client` and the API under `/api`. `PORT` defaults to `3000`. The development and production servers use the same API handlers.
+The production build serves a web app manifest and a versioned service worker. Open the production app over HTTPS or localhost once online and wait for the offline readiness message. The installed app offers a direct Crisis Mode shortcut. Clearing site data removes the cache and device-local entries.
 
-## Project layout
+## Optional cloud services
 
-- `server.ts` starts Express and serves Vite in development or the browser build in production.
-- `src/backend` implements the Gemini proxy, Firebase ID-token verification, and MongoDB session API.
-- `src/context` manages authentication and account-scoped UI state.
-- `src/services` handles Firebase profile data, offline mantra history, emergency contacts, and audio playback.
-- `src/hooks/useMantraSession.ts` manages the mantra timer and playback lifecycle.
-- `src/screens` contains the wellness flows.
+| Integration | Configuration | Use |
+| --- | --- | --- |
+| Firebase | Match the Firebase web app settings to `VITE_FIREBASE_*`. Enable the desired sign-in providers and authorize your application host. Deploy the included owner-only Firestore rules to the intended database. | Sign-in, profile, earlier synced ZenFlow records, and mantra fallback history |
+| MongoDB | Set `MONGODB_URI`. The database user needs permission to read, write and create indexes. | The existing verified Firebase mantra API and cross-device history |
+| Gemini | Set `GEMINI_API_KEY` in the deployment’s secret store or ignored `.env`. Set `GEMINI_MODEL` or `GEMINI_REQUESTS_PER_MINUTE` if needed. | Conversation and mantra guidance. Device guidance remains available when Gemini is unavailable. |
+| Community and shared suggestions | FastAPI stores its queue and practice aggregate in `.data/panicanchor.sqlite3` by default. Put `PANICANCHOR_DB` on a private persistent volume in production. | Anonymous community queue and optional group suggestions |
 
-## API and saved activity
+New wellness journals, recordings, exposure plans, check-ins, and recovery logs stay in the browser. Earlier cloud records remain accessible in their original account. Gemini can process sent messages and recent chat turns. Open-Meteo receives rounded coordinates only when someone selects the approximate location lookup. Safe Space deliberately shares submitted text after moderator review. Practice recommendations share one randomized preference only after explicit opt-in and submission.
 
-`POST /api/gemini/chat` accepts `{ "input": "…" }`. `POST /api/gemini/mantra-guidance` accepts a mantra title in `selectedMantra.title` and a `duration` in seconds, with optional mood and intent.
+## Safe Space moderation
 
-All `/api/mantra/sessions` routes require a Firebase ID token in the bearer authorization header. The API supports listing, creating, reading, and updating the signed-in account’s sessions. Supply the same `sessionId` when retrying a create request to avoid duplicate sessions.
+Assign moderators before opening Safe Space to real users. Moderators run the following from a trusted shell with the same `PANICANCHOR_DB` as the FastAPI process.
 
-ZenFlow saves mantra practices locally before syncing. Unsent practices retry on sign-in or when the browser reconnects. Earlier browser-wide records remain on the device and require an explicit ownership decision before they can be moved into an account. Previously synced cloud records are still available through their original account. Daily vitals, demo records, and SOS contacts are saved in the browser. Messages sent to ZenBot and details requested for AI guidance may be processed by Google Gemini.
+```sh
+python -m panicanchor_api.moderation queue
+python -m panicanchor_api.moderation approve 1
+python -m panicanchor_api.moderation reject 2
+python -m panicanchor_api.moderation hide 3
+```
 
-ZenFlow is a wellness tool. In an emergency, call your local emergency services.
+The queue shows pending messages and reported approved messages. Approve publishes a pending message. Reject keeps it private. Hide removes an approved message from public views. The FastAPI process needs no public ingress when served behind the same-origin gateway.
+
+## Wearables
+
+Import an unzipped Apple Health XML export, a PanicAnchor companion JSON file, or a CSV file containing the fields `date`, `sleepHours`, `restingBpm`, and `hrvMs`. The import uses local dates in `YYYY-MM-DD` format and preserves manually entered values. Apple Health reports HRV as SDNN, and Android Health Connect reports RMSSD. Treat measurements from the same source as a trend.
+
+- **iOS**. With an Apple signing team and full Xcode, run `xcodegen generate` in `mobile/ios`. Open the generated project, select the team, enable HealthKit for the app identifier, and run on an iPhone. The app exports a file to Files when the user grants read access.
+- **Android**. Open `mobile/android` in Android Studio with JDK 17, Gradle 8.13, and Android SDK 36. Test on a compatible device with Health Connect enabled. The app reads the permitted metrics and saves a user-selected JSON file.
+
+The browser consumes the exported file without uploading it. Native exporters require device and signing verification before release.
+
+## API boundaries
+
+- `server.ts` serves React and forwards `/api/anchor` to FastAPI.
+- `panicanchor_api/` provides the anonymous moderation queue and optional aggregate practice learning.
+- `/api/gemini` and `/api/mantra/sessions` keep their prior Express handlers. Mantra endpoints require a verified Firebase ID token.
+- `src/wellness/` contains device storage, crisis tools, check-ins, recovery, and guided reset tools.

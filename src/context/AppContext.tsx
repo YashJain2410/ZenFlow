@@ -12,6 +12,7 @@ import {
   type DiaryEntry, type ExposureStep, type StressLevel, type WellnessProfile,
 } from '../services/wellnessProfile';
 import { latestLocalSession, saveLocalSession, syncMantraSessions } from '../services/mantraHistory';
+import { recordActivity } from '../wellness/activity';
 import type { MantraSessionRecord } from '../types/mantraSession';
 
 export type { StressLevel } from '../services/wellnessProfile';
@@ -100,7 +101,11 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   const { firebaseUser } = useZenFlowAuth();
   const profileKey = accountStorageKey(accountId, 'profile');
   const [profile, setProfile] = useState(() => readStored(profileKey, defaultProfile(firebaseUser)));
-  const [localStress, setLocalStress] = useState<StressLevel | null>(null);
+  const stressKey = accountStorageKey(accountId, 'stress-view');
+  const [localStress, setLocalStress] = useState<StressLevel>(() => {
+    const saved = readStored<StressLevel>(stressKey, 'normal');
+    return saved === 'crisis' ? 'normal' : saved;
+  });
   const [lastMantra, setLastMantra] = useState(() => latestLocalSession(accountId));
   const diaryKey = accountStorageKey(accountId, 'diary');
   const exposureKey = accountStorageKey(accountId, 'exposure');
@@ -141,7 +146,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
 
   const setStressLevel = (stressLevel: StressLevel) => {
     setLocalStress(stressLevel);
-    void persistProfile({ stressLevel }).catch(() => console.warn('Could not save the stress level'));
+    try { writeStored(stressKey, stressLevel); } catch { /* The view still updates for this session. */ }
   };
 
   const addDiaryEntry = async (title: string, content: string, mood = 'Neutral') => {
@@ -188,6 +193,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   const logMantraSession = (session: MantraSessionRecord) => {
     if (!saveLocalSession(accountId, session)) return;
     setLastMantra(session);
+    if (session.status === 'completed') recordActivity(accountId, 'mantra', session.id);
     setProfile(current => ({ ...current, ...profileAfterPractice(current, session) }));
     if (firebaseUser) {
       void syncMantraSessions(accountId, firebaseUser);
@@ -204,7 +210,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
     <AccountContext.Provider value={{
       ...profile,
       accountId,
-      stressLevel: localStress ?? profile.stressLevel,
+      stressLevel: localStress,
       lastMantraSession: lastMantra ?? profile.lastMantraSession,
       setStressLevel,
       updateProfile: persistProfile,

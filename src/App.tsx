@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AccountProvider, AppProvider, useAppContext, useZenFlowAuth } from './context/AppContext';
@@ -11,6 +11,8 @@ import { TopBar, BottomNav, Tab } from './components/Navigation';
 import { HomeScreen } from './screens/HomeScreen';
 import { CrisisScreen } from './screens/CrisisScreen';
 import { Wind } from 'lucide-react';
+import { LegacySection } from './wellness/LegacySection';
+import { Button } from './components/UI';
 import { LoginScreen } from './screens/LoginScreen';
 
 const ReliefScreen = lazy(() => import('./screens/ReliefScreen').then(module => ({ default: module.ReliefScreen })));
@@ -18,45 +20,60 @@ const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then(module
 const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then(module => ({ default: module.LibraryScreen })));
 const ChatScreen = lazy(() => import('./screens/ChatScreen').then(module => ({ default: module.ChatScreen })));
 const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then(module => ({ default: module.SettingsScreen })));
-const TherapyScreen = lazy(() => import('./screens/TherapyScreen').then(module => ({ default: module.TherapyScreen })));
+const CheckInScreen = lazy(() => import('./wellness/checkins/CheckInScreen').then(module => ({ default: module.CheckInScreen })));
+const RecoveryScreen = lazy(() => import('./wellness/recovery/RecoveryScreen').then(module => ({ default: module.RecoveryScreen })));
+const ResetScreen = lazy(() => import('./wellness/tools/ResetScreen').then(module => ({ default: module.ResetScreen })));
+const CommunityScreen = lazy(() => import('./wellness/community/CommunityScreen').then(module => ({ default: module.CommunityScreen })));
 const MantraScreen = lazy(() => import('./screens/MantraScreen').then(module => ({ default: module.MantraScreen })));
 
 function SignedInApp() {
   const [activeTab, setActiveTab] = useState<Tab>('home');
   const [showSettings, setShowSettings] = useState(false);
-  const { stressLevel, setStressLevel } = useAppContext();
+  const { accountId, stressLevel, setStressLevel } = useAppContext();
+  const openCrisis = () => setStressLevel('crisis');
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [activeTab, showSettings]);
+
+  const navigate = (tab: Tab) => {
+    setShowSettings(false);
+    setActiveTab(tab);
+  };
 
   const renderScreen = () => {
     if (showSettings) return <SettingsScreen onBack={() => setShowSettings(false)} />;
     
     switch (activeTab) {
-      case 'home': return <HomeScreen onSOS={() => setStressLevel('crisis')} onNavigate={(tab) => setActiveTab(tab)} />;
+      case 'home': return <HomeScreen onSOS={openCrisis} onNavigate={navigate} />;
       case 'relief': return <ReliefScreen />;
       case 'insights': return (
-        <div className="space-y-12">
-          <InsightsScreen onBeginRelief={() => setActiveTab('relief')} />
-          <div className="h-px bg-border/50" />
-          <TherapyScreen />
+        <div className="space-y-6">
+          <CheckInScreen onRelief={() => navigate('relief')} />
+          <LegacySection title="Earlier ZenFlow vital logs">
+            <InsightsScreen onBeginRelief={() => navigate('relief')} />
+          </LegacySection>
         </div>
       );
+      case 'recovery': return <RecoveryScreen />;
+      case 'reset': return <ResetScreen onRelief={() => navigate('relief')} />;
+      case 'community': return <CommunityScreen onSOS={openCrisis} />;
       case 'library': return <LibraryScreen />;
-      case 'chat': return <ChatScreen onNavigate={setActiveTab} onSOS={() => setStressLevel('crisis')} />;
+      case 'chat': return <ChatScreen onNavigate={navigate} onSOS={openCrisis} />;
       case 'mantra': return <MantraScreen onExit={() => setActiveTab('home')} />;
-      default: return <HomeScreen onSOS={() => setStressLevel('crisis')} onNavigate={(tab) => setActiveTab(tab)} />;
+      default: return <HomeScreen onSOS={openCrisis} onNavigate={navigate} />;
     }
   };
 
   const isFullScreen = stressLevel === 'crisis';
+  const simplified = stressLevel === 'high';
 
   return (
     <div className="min-h-screen bg-background text-on-surface font-sans selection:bg-primary/20">
       <AnimatePresence>
         {stressLevel === 'crisis' && (
-          <CrisisScreen onExit={() => setStressLevel('normal')} />
+          <CrisisScreen accountId={accountId} onExit={() => setStressLevel('normal')} />
         )}
       </AnimatePresence>
 
-      {!isFullScreen && (
+      {!isFullScreen && !simplified && (
         <TopBar 
           onSettingsClick={() => setShowSettings(true)} 
           onLogoClick={() => {
@@ -66,7 +83,16 @@ function SignedInApp() {
         />
       )}
 
-      <main hidden={isFullScreen} className="max-w-2xl mx-auto px-6 pt-24 pb-32">
+      {simplified && (
+        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-6 py-12">
+          <h1 className="text-3xl font-bold">One moment at a time</h1>
+          <p className="text-on-surface-variant">Choose what feels manageable right now.</p>
+          <Button variant="danger" size="lg" onClick={openCrisis}>Open Crisis Mode</Button>
+          <Button size="lg" onClick={() => { navigate('relief'); setStressLevel('normal'); }}>Guided breathing</Button>
+          <Button variant="ghost" size="lg" onClick={() => setStressLevel('normal')}>Show all tools</Button>
+        </main>
+      )}
+      <main hidden={isFullScreen || simplified} className="max-w-2xl mx-auto px-6 pt-24 pb-32">
         <AnimatePresence mode="wait">
           <motion.div
             key={showSettings ? 'settings' : activeTab}
@@ -80,7 +106,7 @@ function SignedInApp() {
         </AnimatePresence>
       </main>
 
-      {!isFullScreen && !showSettings && (
+      {!isFullScreen && !simplified && !showSettings && (
         <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
       )}
     </div>
@@ -103,8 +129,17 @@ function LoadingScreen() {
 
 function AppContent() {
   const { accountId, loading } = useZenFlowAuth();
-  if (loading) return <LoadingScreen />;
-  if (!accountId) return <LoginScreen />;
+  const [guestCrisis, setGuestCrisis] = useState(() => new URLSearchParams(window.location.search).get('crisis') === '1');
+  const closeGuestCrisis = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('crisis')) {
+      url.searchParams.delete('crisis');
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setGuestCrisis(false);
+  };
+  if (guestCrisis) return <CrisisScreen accountId={accountId ?? 'guest-crisis'} onExit={closeGuestCrisis} />;
+  if (loading || !accountId) return <LoginScreen onSOS={() => setGuestCrisis(true)} loadingAccount={loading} />;
   return (
     <AccountProvider key={accountId} accountId={accountId}>
       <SignedInApp />

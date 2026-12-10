@@ -2,7 +2,7 @@ import { Home, Wind, BarChart2, BookOpen, MessageCircle, Settings, CircleUserRou
 import { cn } from '../lib/utils';
 import { useAppContext } from '../context/AppContext';
 
-export type Tab = 'home' | 'relief' | 'insights' | 'library' | 'chat' | 'mantra';
+export type Tab = 'home' | 'relief' | 'insights' | 'library' | 'chat' | 'mantra' | 'recovery' | 'reset' | 'community';
 
 interface BottomNavProps {
   activeTab: Tab;
@@ -52,7 +52,7 @@ export const TopBar = ({ onSettingsClick, onLogoClick }: { onSettingsClick: () =
           {photoURL ? <img src={photoURL} alt="" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
             : <CircleUserRound size={24} aria-hidden="true" />}
         </div>
-        <span className="text-2xl font-bold text-primary font-headline tracking-tight">ZenFlow</span>
+        <span className="text-2xl font-bold text-primary font-headline tracking-tight">PanicAnchor</span>
       </button>
       <button 
         aria-label="Settings"

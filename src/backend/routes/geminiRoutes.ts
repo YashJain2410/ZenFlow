@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from 'express';
-import { GoogleGenAI, type GenerateContentConfig } from '@google/genai';
+import { GoogleGenAI, type Content, type GenerateContentConfig } from '@google/genai';
 
 const router = Router();
 const chatFallback = "AI guidance is unavailable right now. Take a moment to notice your feet on the floor and let your breathing settle at a comfortable pace.";
@@ -32,7 +32,7 @@ function text(value: unknown, maxLength: number) {
 
 let client: GoogleGenAI | undefined;
 
-async function generate(input: string, config: GenerateContentConfig) {
+async function generate(input: string | Content[], config: GenerateContentConfig) {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key || ['MY_GEMINI_API_KEY', 'Secret value'].includes(key)) return;
   client ??= new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 10000 } });
@@ -73,7 +73,22 @@ router.post('/chat', async (req, res) => {
   }
 
   try {
-    const reply = await generate(input, {
+    const history: Content[] = Array.isArray(req.body?.history)
+      ? req.body.history.slice(-8).flatMap((entry: unknown) => {
+        if (typeof entry !== 'object' || entry === null || !('role' in entry) || !('text' in entry)) return [];
+        const message = text(entry.text, 1000);
+        if (!message || (entry.role !== 'user' && entry.role !== 'bot')) return [];
+        return [{ role: entry.role === 'user' ? 'user' : 'model', parts: [{ text: message }] }];
+      }) : [];
+    // Gemini conversations start with a user turn and alternate roles.
+    const turns: Content[] = [];
+    for (const turn of [...history, { role: 'user', parts: [{ text: input }] }]) {
+      const previous = turns.at(-1);
+      if (!previous && turn.role === 'model') continue;
+      if (previous?.role === turn.role) previous.parts?.push(...(turn.parts ?? []));
+      else turns.push(turn);
+    }
+    const reply = await generate(turns, {
       systemInstruction: 'You are ZenBot, a concise, warm wellness companion in ZenFlow. Offer grounding and mindfulness support. Do not diagnose or provide medical advice. If the user may be in immediate danger, encourage them to contact local emergency services or someone they trust. Never suggest help has already been contacted.',
     });
     if (reply) {

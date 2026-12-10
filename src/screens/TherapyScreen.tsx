@@ -5,7 +5,7 @@ import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAppContext } from '../context/AppContext';
 
-export const TherapyScreen = () => {
+export const TherapyScreen = ({ readOnly = false }: { readOnly?: boolean }) => {
   const {
     diaryEntries: entries, exposureSteps: steps, therapyLoadError,
     addDiaryEntry, deleteDiaryEntry, toggleExposureStep,
@@ -55,6 +55,7 @@ export const TherapyScreen = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
         <div className="md:col-span-7 space-y-6">
+          {!readOnly && (
           <Card className="p-8">
             <label className="block text-[10px] font-bold text-on-surface-variant mb-4 uppercase tracking-[0.2em]">Panic Diary</label>
             <div className="space-y-4">
@@ -85,19 +86,20 @@ export const TherapyScreen = () => {
               </div>
             </div>
           </Card>
+          )}
 
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-on-surface px-2">Recent Entries</h2>
             <div className="space-y-4">
               {entries.map((entry) => (
                 <Card key={entry.id} className="p-6 border-l-4 border-primary group relative">
-                  <button 
+                  {!readOnly && <button
                     aria-label="Delete entry"
                     onClick={() => handleDeleteEntry(entry.id)}
                     className="absolute top-4 right-4 p-2 text-on-surface-variant/40 hover:text-error transition-colors opacity-0 group-hover:opacity-100"
                   >
                     <X size={16} />
-                  </button>
+                  </button>}
                   <div className="flex justify-between items-start mb-3">
                     <div>
                       <h3 className="font-bold text-on-surface">{entry.title || entry.mood || 'Reflection'}</h3>
@@ -141,7 +143,7 @@ export const TherapyScreen = () => {
                 <li 
                   key={step.id} 
                 >
-                  <button type="button" aria-pressed={step.completed} className="flex items-center gap-4 text-left"
+                  <button type="button" disabled={readOnly} aria-pressed={step.completed} className="flex items-center gap-4 text-left"
                     onClick={() => {
                       setError('');
                       void toggleExposureStep(step.id, !step.completed)

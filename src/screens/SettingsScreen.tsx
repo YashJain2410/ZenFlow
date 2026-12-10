@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { OfflineReady } from '../wellness/OfflineReady';
 import { Card, Button } from '../components/UI';
 import { useTheme } from '../context/ThemeContext';
 import { Moon, Sun, Palette, Users, User, Bell, LogOut, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
@@ -268,7 +269,8 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
       </section>
 
       <footer className="text-center py-10 space-y-4">
-        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">ZenFlow</p>
+        <OfflineReady />
+        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">PanicAnchor</p>
         <div className="flex justify-center gap-6 text-[10px] font-bold text-on-surface-variant/60 uppercase tracking-widest">
           <button onClick={() => setActiveModal('privacy')} className="hover:text-primary transition-colors cursor-pointer">Privacy Policy</button>
           <button onClick={() => setActiveModal('terms')} className="hover:text-primary transition-colors cursor-pointer">Terms of Service</button>
@@ -411,7 +413,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
 
               {activeModal === 'privacy' && (
                 <div className="space-y-4 text-xs text-on-surface-variant leading-relaxed">
-                  <p><strong className="text-on-surface">ZenFlow AI Privacy Commitment:</strong> Demo activity and device preferences are saved in this browser. Signed-in diary and exposure activity are stored in Firebase. Mantra history is saved on this device and can sync to the server.</p>
+                  <p><strong className="text-on-surface">PanicAnchor privacy</strong> New check-ins, journals with attachments, recordings, recovery times, and exposure plans stay on this device. Earlier synced ZenFlow records remain accessible through the earlier entries views. Mantra history can still sync to your account.</p>
                   <p>Messages sent to ZenBot and mantra details requested for AI guidance may be processed by Google Gemini.</p>
                 </div>
               )}

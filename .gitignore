@@ -124,3 +124,11 @@ $RECYCLE.BIN/
 .settings/
 
 firebase-applet-config.json
+# Local Python environment and PanicAnchor service data
+.venv/
+__pycache__/
+.data/
+mobile/android/.gradle/
+mobile/android/**/build/
+mobile/android/local.properties
+mobile/ios/*.xcodeproj/
