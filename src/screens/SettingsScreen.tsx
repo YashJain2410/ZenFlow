@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { OfflineReady } from '../wellness/OfflineReady';
 import { Card, Button } from '../components/UI';
+import { accents } from '../theme/accents';
 import { useTheme } from '../context/ThemeContext';
-import { Moon, Sun, Palette, Users, User, Bell, LogOut, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
+import { Users, User, Bell, LogOut, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 import { useAppContext, useZenFlowAuth } from '../context/AppContext';
 import { readContacts, readCrisisAudio, saveContacts, saveCrisisAudio } from '../services/crisisPreferences';
 
 export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
-  const { theme, toggleTheme, primaryColor, setPrimaryColor } = useTheme();
+  const { primaryColor, setPrimaryColor } = useTheme();
   const { firebaseUser: user, logoutUser } = useZenFlowAuth();
   const { accountId, userName, photoURL, updateProfile } = useAppContext();
 
@@ -33,14 +34,6 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
     const timer = window.setTimeout(() => setSuccessMsg(''), 3000);
     return () => window.clearTimeout(timer);
   }, [successMsg]);
-
-  const themeColors = [
-    { name: 'Sage', value: '#8DA891' },
-    { name: 'Ocean', value: '#7895B2' },
-    { name: 'Rose', value: '#E5989B' },
-    { name: 'Lavender', value: '#B1AFFF' },
-    { name: 'Amber', value: '#FFB26B' },
-  ];
 
   const handleSaveProfile = async () => {
     const name = editName.trim();
@@ -98,13 +91,9 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
       {/* Profile Card & Edit Button */}
       <section className="flex flex-col items-center text-center py-6 bg-card rounded-3xl p-6 soft-shadow border border-outline-variant/10">
         <div className="relative group">
-          <div className="w-24 h-24 rounded-full overflow-hidden soft-shadow ring-4 ring-primary/20 bg-surface-variant">
-            <img 
-              src={photoURL || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200"}
-              alt="Avatar" 
-              className="w-full h-full object-cover"
-              referrerPolicy="no-referrer"
-            />
+          <div className="zen-accent-tint grid size-24 place-items-center overflow-hidden rounded-full text-3xl font-semibold">
+            {photoURL ? <img src={photoURL} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
+              : <span aria-hidden="true">{(userName || 'G').slice(0, 1)}</span>}
           </div>
           <button 
             onClick={() => {
@@ -134,63 +123,20 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
         </button>
       </section>
 
-      {/* Appearance Section */}
-      <section className="space-y-4">
-        <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-on-surface-variant/60 ml-4">Appearance</h2>
-        <Card className="p-2 space-y-1">
-          <div 
-            className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer" 
-            onClick={toggleTheme}
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center text-secondary">
-                {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
-              </div>
-              <div>
-                <p className="font-bold text-sm">Dark Mode</p>
-                <p className="text-[10px] text-on-surface-variant uppercase font-bold">Currently: {theme.toUpperCase()}</p>
-              </div>
-            </div>
-            <div className={cn(
-              "w-12 h-6 rounded-full relative p-1 transition-colors duration-300",
-              theme === 'dark' ? "bg-primary" : "bg-outline-variant/30"
-            )}>
-              <motion.div 
-                animate={{ x: theme === 'dark' ? 24 : 0 }}
-                className="w-4 h-4 bg-white rounded-full shadow-sm"
-              />
-            </div>
-          </div>
-
-          <div className="p-4 space-y-4">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-tertiary/10 flex items-center justify-center text-tertiary">
-                <Palette size={20} />
-              </div>
-              <div>
-                <p className="font-bold text-sm">Theme Color</p>
-                <p className="text-[10px] text-on-surface-variant uppercase font-bold">Personalize your sanctuary</p>
-              </div>
-            </div>
-            <div className="flex gap-3 pl-14">
-              {themeColors.map((color, i) => (
-                <button 
-                  key={i} 
-                  onClick={() => setPrimaryColor(color.value)}
-                  className={cn(
-                    "w-8 h-8 rounded-full cursor-pointer transition-all hover:scale-110 relative flex items-center justify-center",
-                    primaryColor === color.value ? "ring-4 ring-primary/20 scale-110" : ""
-                  )}
-                  style={{ backgroundColor: color.value }}
-                >
-                  {primaryColor === color.value && (
-                    <div className="w-2 h-2 bg-white rounded-full" />
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Card>
+      <section aria-label="Appearance" className="space-y-3">
+        <h2 className="zen-title">Accent color</h2>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {accents.map(color => (
+            <button key={color.name} type="button" aria-pressed={primaryColor === color.value}
+              onClick={() => setPrimaryColor(color.value)}
+              className="grid justify-items-center gap-2 rounded-[10px] border border-border p-2 text-xs">
+              <span className="grid size-8 place-items-center rounded-full text-black" style={{ backgroundColor: color.value }}>
+                {primaryColor === color.value && <span aria-hidden="true">✓</span>}
+              </span>
+              {color.name}
+            </button>
+          ))}
+        </div>
       </section>
 
       {/* Safety & Voice Section */}
@@ -247,8 +193,8 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
             <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
           </div>
 
-          <div 
-            className="flex items-center justify-between p-4 hover:bg-error/5 transition-colors rounded-2xl group cursor-pointer"
+          <button type="button"
+            className="flex w-full items-center justify-between rounded-2xl p-4 text-left transition-colors hover:bg-error/5"
             onClick={async () => {
               try {
                 await logoutUser();
@@ -257,20 +203,20 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
               }
             }}
           >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center text-error">
+            <span className="flex items-center gap-4">
+              <span className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center text-error">
                 <LogOut size={20} />
-              </div>
-              <p className="font-bold text-sm text-error">Log Out</p>
-            </div>
+              </span>
+              <span className="font-bold text-sm text-error">Log Out</span>
+            </span>
             <ChevronRight size={20} className="text-error/30" />
-          </div>
+          </button>
         </Card>
       </section>
 
       <footer className="text-center py-10 space-y-4">
         <OfflineReady />
-        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">PanicAnchor</p>
+        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">ZenFlow</p>
         <div className="flex justify-center gap-6 text-[10px] font-bold text-on-surface-variant/60 uppercase tracking-widest">
           <button onClick={() => setActiveModal('privacy')} className="hover:text-primary transition-colors cursor-pointer">Privacy Policy</button>
           <button onClick={() => setActiveModal('terms')} className="hover:text-primary transition-colors cursor-pointer">Terms of Service</button>
@@ -413,7 +359,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
 
               {activeModal === 'privacy' && (
                 <div className="space-y-4 text-xs text-on-surface-variant leading-relaxed">
-                  <p><strong className="text-on-surface">PanicAnchor privacy</strong> New check-ins, journals with attachments, recordings, recovery times, and exposure plans stay on this device. Earlier synced ZenFlow records remain accessible through the earlier entries views. Mantra history can still sync to your account.</p>
+                  <p><strong className="text-on-surface">ZenFlow privacy</strong> New check-ins, journals with attachments, recordings, recovery times, and exposure plans stay on this device. Earlier synced ZenFlow records remain accessible through the earlier entries views. Mantra history can still sync to your account.</p>
                   <p>Messages sent to ZenBot and mantra details requested for AI guidance may be processed by Google Gemini.</p>
                 </div>
               )}

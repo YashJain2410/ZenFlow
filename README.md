@@ -1,6 +1,6 @@
-# PanicAnchor
+# ZenFlow
 
-PanicAnchor offers breathing and grounding for difficult moments, a private wellness journal, exposure planning, and guided practice. Crisis Mode is available without signing in. In an emergency, call your local emergency services.
+ZenFlow offers breathing and grounding for difficult moments, a private wellness journal, exposure planning, and guided practice. Crisis Mode is available without signing in. In an emergency, call your local emergency services.
 
 See the [blueprint audit](docs/blueprint-coverage.md) for what changed, how each feature works, and what still needs device or clinical verification.
 
@@ -58,7 +58,7 @@ The queue shows pending messages and reported approved messages. Approve publish
 
 ## Wearables
 
-Import an unzipped Apple Health XML export, a PanicAnchor companion JSON file, or a CSV file containing the fields `date`, `sleepHours`, `restingBpm`, and `hrvMs`. The import uses local dates in `YYYY-MM-DD` format and preserves manually entered values. Apple Health reports HRV as SDNN, and Android Health Connect reports RMSSD. Treat measurements from the same source as a trend.
+Import an unzipped Apple Health XML export, a ZenFlow companion JSON file, or a CSV file containing the fields `date`, `sleepHours`, `restingBpm`, and `hrvMs`. The import uses local dates in `YYYY-MM-DD` format and preserves manually entered values. Apple Health reports HRV as SDNN, and Android Health Connect reports RMSSD. Treat measurements from the same source as a trend.
 
 - **iOS**. With an Apple signing team and full Xcode, run `xcodegen generate` in `mobile/ios`. Open the generated project, select the team, enable HealthKit for the app identifier, and run on an iPhone. The app exports a file to Files when the user grants read access.
 - **Android**. Open `mobile/android` in Android Studio with JDK 17, Gradle 8.13, and Android SDK 36. Test on a compatible device with Health Connect enabled. The app reads the permitted metrics and saves a user-selected JSON file.
@@ -71,3 +71,10 @@ The browser consumes the exported file without uploading it. Native exporters re
 - `panicanchor_api/` provides the anonymous moderation queue and optional aggregate practice learning.
 - `/api/gemini` and `/api/mantra/sessions` keep their prior Express handlers. Mantra endpoints require a verified Firebase ID token.
 - `src/wellness/` contains device storage, crisis tools, check-ins, recovery, and guided reset tools.
+
+
+### Local sign-in
+
+For Google sign-in on `http://localhost:3000`, the Firebase project must enable Google and list `localhost` under Authentication → Settings → Authorized domains. Open the app using the hostname you authorized. Enable Email/Password under Authentication → Sign-in method for password sign-in and password reset. After editing local Firebase web settings, restart the development server.
+
+To test with a local Firebase Auth Emulator, set `VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099` in your development environment and start the emulator separately. Production builds always use the configured Firebase project.

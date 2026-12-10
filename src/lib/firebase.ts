@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 const env = import.meta.env;
@@ -21,6 +21,10 @@ const app = isFirebaseConfigured ? (getApps().length ? getApp() : initializeApp(
 
 const databaseId = env.VITE_FIREBASE_DATABASE_ID;
 export const auth = app ? getAuth(app) : null;
+const emulator = env.VITE_FIREBASE_AUTH_EMULATOR_URL?.trim();
+if (auth && env.DEV && emulator && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, emulator);
+}
 export const db = app
   ? databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app)
   : null;

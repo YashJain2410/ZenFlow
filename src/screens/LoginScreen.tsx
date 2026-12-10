@@ -1,198 +1,100 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useState, type FormEvent } from 'react';
+import { ArrowLeft, Circle, Mail } from 'lucide-react';
 import { OfflineReady } from '../wellness/OfflineReady';
 import { Button } from '../components/UI';
 import { isFirebaseConfigured } from '../lib/firebase';
-import { Wind, Mail, Lock, ArrowRight, ChevronLeft } from 'lucide-react';
+import { authErrorCode, authFeedback } from '../lib/authFeedback';
 import { useZenFlowAuth } from '../context/AppContext';
 
-export const LoginScreen = ({ onSOS, loadingAccount }: { onSOS: () => void; loadingAccount: boolean }) => {
-  const [showEmailLogin, setShowEmailLogin] = useState(false);
-  const [createAccount, setCreateAccount] = useState(false);
+type Mode = 'welcome' | 'login' | 'signup' | 'reset';
+
+export function LoginScreen({ onSOS, loadingAccount }: { onSOS: () => void; loadingAccount: boolean }) {
+  const [mode, setMode] = useState<Mode>('welcome');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { loginWithEmail, loginWithGoogle, enterDemo } = useZenFlowAuth();
+  const [notice, setNotice] = useState('');
+  const { loginWithEmail, loginWithGoogle, resetPassword, enterDemo } = useZenFlowAuth();
 
-  const handleGoogleLogin = async () => {
-    setLoading(true);
+  function changeMode(next: Mode) {
+    setMode(next);
+    setPassword('');
     setError('');
-    try {
-      await loginWithGoogle();
-    } catch (err: any) {
-      if (err.code === 'auth/popup-closed-by-user') return;
-      if (err.code === 'auth/operation-not-allowed') {
-        setError("Google Sign-In is disabled in Firebase Console. Please enable Google provider in Firebase Authentication.");
-      } else {
-        setError(err.message || 'Failed to sign in with Google');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+    setNotice('');
+  }
 
-  const handleEmailLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) return;
-    setLoading(true);
+  async function run(action: () => Promise<void>) {
     setError('');
-    try {
-      await loginWithEmail(email, password, createAccount);
-    } catch (err: any) {
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
-        setError("Invalid email or password. Please try again.");
-      } else if (err.code === 'auth/invalid-email') {
-        setError("Please enter a valid email address.");
-      } else if (err.code === 'auth/weak-password') {
-        setError("Password should be at least 6 characters.");
-      } else {
-        setError(err.message || "Failed to sign in with email.");
+    setNotice('');
+    setPending(true);
+    try { await action(); }
+    catch (cause) { setError(authFeedback(cause)); }
+    finally { setPending(false); }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void run(async () => {
+      if (mode !== 'reset') {
+        await loginWithEmail(email, password, mode === 'signup');
+        return;
       }
-    } finally {
-      setLoading(false);
-    }
-  };
+      try { await resetPassword(email); }
+      catch (cause) { if (authErrorCode(cause) !== 'auth/user-not-found') throw cause; }
+      setNotice('If an account exists for this email, a reset link will be sent.');
+    });
+  }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-background text-on-surface">
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="flex flex-col items-center space-y-8 text-center w-full max-w-sm"
-      >
-        <div className="w-24 h-24 rounded-3xl bg-primary/10 flex items-center justify-center text-primary shadow-xl ring-1 ring-primary/20">
-          <Wind size={48} />
+    <main className="zen-shell grid place-items-center px-6 py-12">
+      <div className="w-full max-w-sm space-y-7">
+        <div className="zen-accent grid h-36 place-items-center rounded-[16px]" aria-hidden="true">
+          <Circle size={62} strokeWidth={1} className="text-white" />
         </div>
-        
-        <div className="space-y-3">
-          <h1 className="text-4xl font-bold tracking-tight text-primary">PanicAnchor</h1>
-          <p className="text-on-surface-variant text-lg font-medium leading-relaxed">
-            Your calm companion for panic relief and mental wellness.
-          </p>
+        <div className="space-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight">ZenFlow</h1>
+          <p className="zen-label">Breathing, grounding, and recovery.</p>
         </div>
-
-        <Button variant="danger" size="lg" className="w-full" onClick={onSOS}>Open Crisis Mode</Button>
+        {mode === 'welcome' ? (
+          <div className="grid gap-3">
+            {isFirebaseConfigured && <>
+              <Button disabled={pending || loadingAccount} onClick={() => changeMode('login')}><Mail size={18} /> Continue with email</Button>
+              <Button variant="outline" disabled={pending || loadingAccount} onClick={() => void run(loginWithGoogle)}>Continue with Google</Button>
+            </>}
+            {loadingAccount && <p role="status" className="zen-label">Checking your account…</p>}
+            {!isFirebaseConfigured && <p className="zen-label">Account sign-in needs a Firebase web configuration.</p>}
+            <Button variant="secondary" onClick={enterDemo} disabled={pending}>Try the demo</Button>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="grid gap-3">
+            <button type="button" className="flex items-center gap-2 text-sm" disabled={pending} onClick={() => changeMode('welcome')}>
+              <ArrowLeft size={18} /> Back to sign-in options
+            </button>
+            <h2 className="zen-title">{mode === 'reset' ? 'Reset your password' : mode === 'signup' ? 'Create an account' : 'Sign in'}</h2>
+            <label className="grid gap-1 text-sm">Email address
+              <input className="zen-field w-full" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
+            </label>
+            {mode !== 'reset' && <label className="grid gap-1 text-sm">Password
+              <input className="zen-field w-full" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                required minLength={mode === 'signup' ? 6 : undefined} value={password} onChange={event => setPassword(event.target.value)} />
+            </label>}
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Please wait…' : mode === 'reset' ? 'Send reset link' : mode === 'signup' ? 'Create account' : 'Sign in'}
+            </Button>
+            <div className="flex flex-wrap gap-3 text-sm">
+              {mode === 'login' ? <>
+                <button type="button" disabled={pending} onClick={() => changeMode('signup')}>Create an account</button>
+                <button type="button" disabled={pending} onClick={() => changeMode('reset')}>Forgot password?</button>
+              </> : <button type="button" disabled={pending} onClick={() => changeMode('login')}>Back to sign in</button>}
+            </div>
+          </form>
+        )}
+        {error && <p role="alert" className="text-sm text-error">{error}</p>}
+        {notice && <p role="status" className="zen-label">{notice}</p>}
+        <Button variant="ghost" className="w-full" onClick={onSOS}>Open Crisis Mode</Button>
         <OfflineReady />
-        {loadingAccount && <p role="status" className="text-sm">Loading account…</p>}
-        <AnimatePresence mode="wait">
-          {!showEmailLogin ? (
-            <motion.div 
-              key="social"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              className="w-full space-y-4 pt-8"
-            >
-              {isFirebaseConfigured && !loadingAccount && <><Button
-                size="lg" 
-                className="w-full py-6 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
-                onClick={handleGoogleLogin}
-                disabled={loading}
-              >
-                <img 
-                  src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" 
-                  alt="Google" 
-                  className="w-6 h-6 mr-3"
-                />
-                Continue with Google
-              </Button>
-
-              <Button 
-                variant="ghost"
-                size="lg" 
-                className="w-full py-6 text-lg font-bold border border-outline-variant/30"
-                onClick={() => {
-                  setError('');
-                  setShowEmailLogin(true);
-                }}
-              >
-                <Mail size={20} className="mr-3" />
-                Continue with Email
-              </Button></>}
-
-              <Button variant="ghost" size="lg" className="w-full py-6 text-lg font-bold border border-outline-variant/30" onClick={enterDemo} disabled={loading}>
-                Try the demo
-              </Button>
-
-              {error && <p className="text-error text-xs font-bold pt-2">{error}</p>}
-              
-              <p className="text-sm text-on-surface-variant">Demo activity stays in this browser.</p>
-            </motion.div>
-          ) : (
-            <motion.form 
-              key="email"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              onSubmit={handleEmailLogin}
-              className="w-full space-y-4 pt-8 text-left"
-            >
-              <button 
-                type="button"
-                onClick={() => {
-                  setError('');
-                  setShowEmailLogin(false);
-                }}
-                className="flex items-center gap-2 text-primary font-bold text-sm mb-4 hover:opacity-80 transition-opacity"
-              >
-                <ChevronLeft size={16} />
-                Back to options
-              </button>
-
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <label htmlFor="login-email" className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Email Address</label>
-                  <div className="relative">
-                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" size={18} />
-                    <input 
-                      type="email" id="login-email" autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
-                      className="w-full bg-surface-variant/30 border-none rounded-2xl pl-12 pr-6 py-4 text-sm focus:ring-2 focus:ring-primary/20 transition-all"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label htmlFor="login-password" className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Password</label>
-                  <div className="relative">
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" size={18} />
-                    <input 
-                      type="password" id="login-password" autoComplete={createAccount ? "new-password" : "current-password"}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full bg-surface-variant/30 border-none rounded-2xl pl-12 pr-6 py-4 text-sm focus:ring-2 focus:ring-primary/20 transition-all"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {error && <p className="text-error text-xs font-bold ml-1 pt-1">{error}</p>}
-
-              <Button 
-                type="submit"
-                size="lg" 
-                className="w-full py-6 text-lg font-bold shadow-lg mt-4"
-                disabled={loading}
-              >
-                {loading ? 'Processing...' : createAccount ? 'Create account' : 'Sign in'}
-                <ArrowRight size={20} />
-              </Button>
-              <button type="button" className="text-sm font-bold text-primary" disabled={loading} onClick={() => {
-                setCreateAccount(!createAccount);
-                setError('');
-              }}>
-                {createAccount ? 'Already have an account? Sign in' : 'Need an account? Sign up'}
-              </button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </motion.div>
-    </div>
+      </div>
+    </main>
   );
-};
+}

@@ -15,8 +15,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.panicanchor.health-export
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: PanicAnchor Health
-        INFOPLIST_KEY_NSHealthShareUsageDescription: Export daily sleep, resting heart rate and HRV to a file you can import into PanicAnchor.
+        INFOPLIST_KEY_CFBundleDisplayName: ZenFlow Health
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Export daily sleep, resting heart rate and HRV to a file you can import into ZenFlow.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         CODE_SIGN_ENTITLEMENTS: Health.entitlements
     dependencies:

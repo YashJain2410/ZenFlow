@@ -120,26 +120,26 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
   }
 
   return (
-    <section aria-label="Crisis Mode" className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950 px-5 py-[max(1rem,env(safe-area-inset-top))] text-white">
+    <section aria-label="Crisis Mode" className="fixed inset-0 z-[100] overflow-y-auto bg-surface-variant px-5 py-[max(1rem,env(safe-area-inset-top))] text-on-surface">
       <div className="mx-auto flex min-h-full max-w-md flex-col gap-5 pb-6">
         <header className="flex items-center justify-between gap-3">
           <h1 className="text-xl font-bold">Crisis Mode</h1>
-          <button type="button" onClick={onExit} aria-label="Exit crisis mode" className="rounded-full bg-white/10 p-3"><X /></button>
+          <button type="button" onClick={onExit} aria-label="Exit crisis mode" className="rounded-full bg-white p-3"><X /></button>
         </header>
-        <div className="text-sm text-slate-300">
+        <div className="text-sm text-on-surface-variant">
           Guided time: {formatTime(seconds)}
           {usualMinutes !== null && <p>In your past logs, recovery took about {usualMinutes} minutes.</p>}
         </div>
         {view === 'breathing' && (
           <div className="grid min-h-48 place-items-center text-center">
-            <div className={`grid h-40 w-40 place-items-center rounded-full bg-emerald-900 px-5 text-xl font-bold ring-4 ring-emerald-400/30 motion-safe:transition-transform ${breathPhase === phases[0] ? 'motion-safe:scale-105' : ''}`}>
+            <div className={`grid h-40 w-40 place-items-center rounded-full bg-accent px-5 text-xl font-bold ring-4 ring-accent/30 motion-safe:transition-transform ${breathPhase === phases[0] ? 'motion-safe:scale-105' : ''}`}>
               <span>{cue}</span>
             </div>
           </div>
         )}
         {view === 'grounding' && (
-          <div className="space-y-4 rounded-3xl bg-white/10 p-6" aria-live="polite">
-            <p className="text-sm text-slate-300">Grounding · {groundingStep + 1} of 5</p>
+          <div className="space-y-4 rounded-3xl bg-white p-6" aria-live="polite">
+            <p className="text-sm text-on-surface-variant">Grounding · {groundingStep + 1} of 5</p>
             <p className="text-2xl font-bold">{cue}</p>
             <Button onClick={() => groundingStep < 4 ? setGroundingStep(groundingStep + 1) : setView('recovery')}>
               {groundingStep < 4 ? 'Next sense' : 'Finish grounding'}
@@ -147,10 +147,10 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
           </div>
         )}
         {view === 'recovery' && (
-          <form className="space-y-4 rounded-3xl bg-white/10 p-6" onSubmit={event => { event.preventDefault(); finish(); }}>
+          <form className="space-y-4 rounded-3xl bg-white p-6" onSubmit={event => { event.preventDefault(); finish(); }}>
             <h2 className="text-xl font-bold">How long until you began to feel steadier?</h2>
             <label className="block">Minutes (optional)
-              <input className="mt-1 block w-full rounded-lg bg-slate-900 p-3" type="number" min="1" max="180"
+              <input className="mt-1 block w-full rounded-lg bg-white border border-border p-3" type="number" min="1" max="180"
                 step="1" value={minutes} onChange={event => setMinutes(event.target.value)} />
             </label>
             {saveError && <p role="alert">{saveError}</p>}
@@ -159,7 +159,7 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
         )}
         {view !== 'recovery' && (
           <div className="grid grid-cols-2 gap-3">
-            <Button className="bg-emerald-800 text-white" onClick={() => {
+            <Button className="bg-on-surface text-white" onClick={() => {
               if (view === 'breathing') { setGroundingStep(0); setView('grounding'); }
               else setView('breathing');
             }}>
@@ -183,23 +183,23 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
           </Button>
         </div>
         {panel === 'support' && (
-          <div aria-label="Support options" className="space-y-3 rounded-2xl bg-white/10 p-4">
+          <div aria-label="Support options" className="space-y-3 rounded-2xl bg-white p-4">
             <p>If you are in immediate danger or have severe or unusual symptoms, call your local emergency services.</p>
-            {contacts.length === 0 && <p className="text-sm text-slate-300">You can add trusted contacts in Settings.</p>}
+            {contacts.length === 0 && <p className="text-sm text-on-surface-variant">You can add trusted contacts in Settings.</p>}
             {contacts.map(contact => {
               const phone = dialablePhone(contact.phone);
               return (
                 <div key={contact.phone + contact.name} className="flex flex-wrap gap-2">
-                  <a className="rounded-lg bg-slate-800 p-3" href={`tel:${phone}`}>Call {contact.name}</a>
-                  <a className="rounded-lg bg-slate-800 p-3" href={`sms:${phone}?body=${encodeURIComponent(supportText)}`}>Text {contact.name}</a>
+                  <a className="rounded-lg bg-surface-variant p-3" href={`tel:${phone}`}>Call {contact.name}</a>
+                  <a className="rounded-lg bg-surface-variant p-3" href={`sms:${phone}?body=${encodeURIComponent(supportText)}`}>Text {contact.name}</a>
                 </div>
               );
             })}
-            {contacts.length > 0 && <p className="text-sm text-slate-300">Your phone opens the call or message. You choose whether to send it. Suggested message: “{supportText}”</p>}
+            {contacts.length > 0 && <p className="text-sm text-on-surface-variant">Your phone opens the call or message. You choose whether to send it. Suggested message: “{supportText}”</p>}
           </div>
         )}
         {panel === 'tools' && (
-          <div className="space-y-3 rounded-2xl bg-white/10 p-4">
+          <div className="space-y-3 rounded-2xl bg-white p-4">
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" aria-pressed={sound === 'rain'} onClick={() => chooseSound('rain')}>Rain sound</Button>
               <Button variant="secondary" aria-pressed={sound === 'pulse'} onClick={() => chooseSound('pulse')}>

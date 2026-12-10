@@ -21,7 +21,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="PanicAnchor", lifespan=lifespan)
+app = FastAPI(title="ZenFlow", lifespan=lifespan)
 
 
 @app.middleware("http")

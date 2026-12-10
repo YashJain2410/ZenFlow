@@ -14,7 +14,9 @@ import { Wind } from 'lucide-react';
 import { LegacySection } from './wellness/LegacySection';
 import { Button } from './components/UI';
 import { LoginScreen } from './screens/LoginScreen';
+import type { Technique } from './wellness/breathe/techniques';
 
+const ProfileScreen = lazy(() => import('./screens/ProfileScreen').then(module => ({ default: module.ProfileScreen })));
 const ReliefScreen = lazy(() => import('./screens/ReliefScreen').then(module => ({ default: module.ReliefScreen })));
 const InsightsScreen = lazy(() => import('./screens/InsightsScreen').then(module => ({ default: module.InsightsScreen })));
 const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then(module => ({ default: module.LibraryScreen })));
@@ -28,6 +30,8 @@ const MantraScreen = lazy(() => import('./screens/MantraScreen').then(module => 
 
 function SignedInApp() {
   const [activeTab, setActiveTab] = useState<Tab>('home');
+  const [startTechnique, setStartTechnique] = useState<Technique>();
+  const [breathingSession, setBreathingSession] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const { accountId, stressLevel, setStressLevel } = useAppContext();
   const openCrisis = () => setStressLevel('crisis');
@@ -35,6 +39,7 @@ function SignedInApp() {
 
   const navigate = (tab: Tab) => {
     setShowSettings(false);
+    setStartTechnique(undefined);
     setActiveTab(tab);
   };
 
@@ -43,7 +48,11 @@ function SignedInApp() {
     
     switch (activeTab) {
       case 'home': return <HomeScreen onSOS={openCrisis} onNavigate={navigate} />;
-      case 'relief': return <ReliefScreen />;
+      case 'relief': return <ReliefScreen startTechnique={startTechnique} onSessionChange={setBreathingSession} />;
+      case 'profile': return <ProfileScreen onSettings={() => setShowSettings(true)} onBreathe={technique => {
+        setStartTechnique(technique);
+        setActiveTab('relief');
+      }} />;
       case 'insights': return (
         <div className="space-y-6">
           <CheckInScreen onRelief={() => navigate('relief')} />
@@ -63,17 +72,18 @@ function SignedInApp() {
   };
 
   const isFullScreen = stressLevel === 'crisis';
+  const immersive = activeTab === 'relief' && breathingSession && !showSettings;
   const simplified = stressLevel === 'high';
 
   return (
-    <div className="min-h-screen bg-background text-on-surface font-sans selection:bg-primary/20">
+    <div className="zen-shell flex flex-col text-on-surface selection:bg-accent/40">
       <AnimatePresence>
         {stressLevel === 'crisis' && (
           <CrisisScreen accountId={accountId} onExit={() => setStressLevel('normal')} />
         )}
       </AnimatePresence>
 
-      {!isFullScreen && !simplified && (
+      {!isFullScreen && !simplified && !immersive && (
         <TopBar 
           onSettingsClick={() => setShowSettings(true)} 
           onLogoClick={() => {
@@ -92,7 +102,7 @@ function SignedInApp() {
           <Button variant="ghost" size="lg" onClick={() => setStressLevel('normal')}>Show all tools</Button>
         </main>
       )}
-      <main hidden={isFullScreen || simplified} className="max-w-2xl mx-auto px-6 pt-24 pb-32">
+      <main hidden={isFullScreen || simplified} className={`w-full flex-1 ${immersive ? '' : 'px-5 py-6'}`}>
         <AnimatePresence mode="wait">
           <motion.div
             key={showSettings ? 'settings' : activeTab}
@@ -106,8 +116,8 @@ function SignedInApp() {
         </AnimatePresence>
       </main>
 
-      {!isFullScreen && !simplified && !showSettings && (
-        <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      {!isFullScreen && !simplified && !immersive && !showSettings && (
+        <BottomNav activeTab={activeTab} setActiveTab={navigate} />
       )}
     </div>
   );

@@ -11,7 +11,7 @@ router.use(async (req, res) => {
     target.pathname = queryIndex < 0 ? req.url : req.url.slice(0, queryIndex);
     target.search = queryIndex < 0 ? '' : req.url.slice(queryIndex);
     if (!/^\/(?:health|learning|community(?:\/\d+(?:\/report)?)?)$/.test(target.pathname)) {
-      res.status(404).json({ detail: 'PanicAnchor API route not found.' });
+      res.status(404).json({ detail: 'ZenFlow API route not found.' });
       return;
     }
 

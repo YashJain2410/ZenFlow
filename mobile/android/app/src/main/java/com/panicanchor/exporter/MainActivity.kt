@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) {
                     checkNotNull(contentResolver.openOutputStream(uri)).bufferedWriter().use { it.write(body) }
                 }
-                message.text = "File saved. You can now import it in PanicAnchor."
+                message.text = "File saved. You can now import it in ZenFlow."
             } catch (_: Exception) {
                 message.text = "Could not save the export. Please try again."
             } finally {
@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 72, 32, 32)
-            addView(TextView(this@MainActivity).apply { text = "PanicAnchor Health"; textSize = 26f })
+            addView(TextView(this@MainActivity).apply { text = "ZenFlow Health"; textSize = 26f })
             addView(message)
             addView(button)
         })
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val privacyText =
-    "Export up to 30 days of daily sleep, resting heart rate, and HRV. Choose where to save the file and import it in PanicAnchor. This exporter does not send data online."
+    "Export up to 30 days of daily sleep, resting heart rate, and HRV. Choose where to save the file and import it in ZenFlow. This exporter does not send data online."
 
 class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

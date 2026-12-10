@@ -14,7 +14,7 @@ export const Card = ({ children, className, onClick, ...props }: CardProps) => (
     whileTap={onClick ? { scale: 0.98 } : {}}
     onClick={onClick}
     className={cn(
-      "bg-card p-6 rounded-[30px] soft-shadow border border-border/50",
+      "bg-card p-6 rounded-[14px] border border-border",
       onClick && "cursor-pointer",
       className
     )}
@@ -38,9 +38,9 @@ export const Button = ({
   ...props 
 }: ButtonProps) => {
   const variants = {
-    primary: "bg-primary text-white shadow-lg shadow-primary/20 hover:bg-primary/90",
-    secondary: "bg-secondary text-white shadow-lg shadow-secondary/20 hover:bg-secondary/90",
-    danger: "bg-error text-white shadow-lg shadow-error/30 hover:bg-error/90",
+    primary: "bg-on-surface text-white hover:bg-on-surface/85",
+    secondary: "bg-surface-variant text-on-surface hover:bg-border",
+    danger: "bg-error text-white hover:bg-error/90",
     ghost: "bg-transparent text-on-surface hover:bg-surface-variant",
     outline: "bg-transparent border border-border text-on-surface hover:bg-surface-variant",
   };
@@ -57,7 +57,7 @@ export const Button = ({
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       className={cn(
-        "rounded-full transition-all flex items-center justify-center gap-2",
+        "rounded-[10px] transition-colors flex items-center justify-center gap-2",
         variants[variant],
         sizes[size],
         className

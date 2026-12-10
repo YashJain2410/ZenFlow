@@ -135,7 +135,7 @@ export function CheckInScreen({ onRelief }: { onRelief: () => void }) {
       </Card>
       <Card className="space-y-3">
         <h2 className="text-lg font-bold">Import wearable data</h2>
-        <p className="text-sm text-on-surface-variant">Choose an unzipped Apple Health XML export, PanicAnchor wearable JSON, or CSV with date, sleepHours, restingBpm, and hrvMs. Files are read on this device.</p>
+        <p className="text-sm text-on-surface-variant">Choose an unzipped Apple Health XML export, ZenFlow wearable JSON, or CSV with date, sleepHours, restingBpm, and hrvMs. Files are read on this device.</p>
         <label className="block text-sm">Health export file
           <input className="mt-2 block w-full text-sm" type="file" accept=".xml,.json,.csv,text/csv,application/json"
             onChange={event => {

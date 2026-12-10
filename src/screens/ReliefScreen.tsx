@@ -1,288 +1,210 @@
-import { useCallback, useState, useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
-import { Card, Button } from '../components/UI';
-import { Volume2, VolumeX, Play, Pause, RotateCcw, Flower, Grid, Sparkles } from 'lucide-react';
-import { formatTime } from '../lib/formatTime';
-import { cn } from '../lib/utils';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Infinity as RepeatIcon, Info, SlidersHorizontal } from 'lucide-react';
+import { Button } from '../components/UI';
+import { useAppContext } from '../context/AppContext';
+import { createCrisisSound } from '../wellness/crisis/crisisSound';
+import { readDevice, updateDevice } from '../wellness/localData';
+import { BreathArt } from '../wellness/breathe/BreathArt';
+import { BreathSchedule } from '../wellness/breathe/BreathSchedule';
+import { saveBreathing } from '../wellness/breathe/breathLog';
+import { breathAt, phases, techniques, type Technique } from '../wellness/breathe/techniques';
 
-import { MantraScreen } from './MantraScreen';
+const initialSettings = { voice: false, sound: false, vibration: false, minutes: 2 };
+const initialCustom = { inhale: 4, hold: 0, exhale: 6 };
 
-export const ReliefScreen = () => {
-  const [isActive, setIsActive] = useState(false);
-  const [mode, setMode] = useState<'relax' | 'box' | 'guided' | 'mantra'>('relax');
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes
-  const [phase, setPhase] = useState<'Inhale' | 'Hold' | 'Exhale' | 'Rest'>('Inhale');
-  const [isAudioOn, setIsAudioOn] = useState(true);
-
-  // Speech helper
-  const speak = useCallback((text: string) => {
-    if (!isAudioOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.85;
-      utterance.pitch = 0.95;
-      window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      console.warn("Speech synthesis error:", e);
-    }
-  }, [isAudioOn]);
-
-  // Mute / Unmute handler
-  const toggleAudio = () => {
-    if (isAudioOn) {
-      setIsAudioOn(false);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } else {
-      setIsAudioOn(true);
-
-    }
-  };
-
-  // Restart session
-  const handleRestart = () => {
-    setIsActive(false);
-    setTimeLeft(300);
-    setPhase('Inhale');
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-  };
-
-  const deadline = useRef(0);
+export function ReliefScreen({ startTechnique, onSessionChange }: { startTechnique?: Technique; onSessionChange: (open: boolean) => void }) {
+  const { accountId } = useAppContext();
+  const [custom, setCustom] = useState(false);
+  const [timing, setTiming] = useState(() => readDevice(accountId, 'breathing-custom', initialCustom));
+  const [technique, setTechnique] = useState(startTechnique);
+  const [panel, setPanel] = useState<'session' | 'about' | 'options' | 'habit'>('session');
+  const [settings, setSettings] = useState(() => readDevice(accountId, 'breathing-options', initialSettings));
+  const [draftSettings, setDraftSettings] = useState(settings);
+  const [running, setRunning] = useState(false);
+  const [complete, setComplete] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [notice, setNotice] = useState('');
+  const offset = useRef(0);
+  const started = useRef<number | null>(null);
+  const currentTime = () => offset.current + (started.current === null ? 0 : (performance.now() - started.current) / 1000);
+  const duration = settings.minutes * 60;
+  const isSession = Boolean(technique);
   useEffect(() => {
-    if (!isActive || mode === 'mantra') return;
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
-      setTimeLeft(remaining);
-      if (remaining === 0) setIsActive(false);
-    };
-    const timer = window.setInterval(tick, 250);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [isActive, mode]);
+    onSessionChange(isSession);
+    return () => { if (isSession) onSessionChange(false); };
+  }, [isSession, onSessionChange]);
+  const cue = technique ? breathAt(technique.phases, elapsed) : null;
+
+  function pause() {
+    offset.current = currentTime();
+    started.current = null;
+    setElapsed(offset.current);
+    setRunning(false);
+  }
+
+  function finish(seconds: number) {
+    offset.current = seconds;
+    started.current = null;
+    setElapsed(seconds);
+    setRunning(false);
+    setComplete(true);
+    if (seconds >= 1) {
+      try { saveBreathing(accountId, seconds); }
+      catch { setNotice('This session could not be saved on this device.'); }
+    }
+  }
 
   useEffect(() => {
-    let phaseInterval: any;
-    if (isActive && mode !== 'mantra') {
-      const duration = 4; // 4 seconds per phase
-      const phases = mode === 'relax' ? ['Inhale', 'Hold', 'Exhale'] : mode === 'guided' ? ['Inhale', 'Hold', 'Exhale'] : ['Inhale', 'Hold', 'Exhale', 'Rest'];
-      
-      let currentPhaseIndex = 0;
-      setPhase(phases[0] as any);
-      
-      if (isAudioOn) {
-        if (mode === 'guided') {
-          speak("Welcome to guided meditation. Breathe in deeply through your nose.");
-        } else {
-          speak(phases[0]);
-        }
-      }
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      const seconds = currentTime();
+      if (seconds >= duration) {
+        window.clearInterval(timer);
+        finish(duration);
+      } else setElapsed(seconds);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [running, duration, accountId]);
 
-      phaseInterval = setInterval(() => {
-        currentPhaseIndex = (currentPhaseIndex + 1) % phases.length;
-        const nextPhase = phases[currentPhaseIndex] as any;
-        setPhase(nextPhase);
+  useEffect(() => {
+    if (!running || !settings.sound) return;
+    try { return createCrisisSound('rain', null); } catch { return; }
+  }, [settings.sound, running]);
 
-        if (isAudioOn) {
-          if (mode === 'guided') {
-            if (nextPhase === 'Inhale') speak("Breathe in peace and stillness.");
-            else if (nextPhase === 'Hold') speak("Hold gently. Notice the calm within.");
-            else if (nextPhase === 'Exhale') speak("Release all tension and slowly exhale.");
-          } else {
-            speak(nextPhase);
-          }
-        }
-      }, duration * 1000);
-    } else {
-      setPhase('Inhale');
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+  const phaseLabel = cue?.phase.label;
+  useEffect(() => {
+    if (!running || !phaseLabel) return;
+    if (settings.vibration) navigator.vibrate?.(70);
+    if (settings.voice && window.speechSynthesis) {
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(phaseLabel));
+      return () => window.speechSynthesis.cancel();
     }
-    return () => {
-      clearInterval(phaseInterval);
-      window.speechSynthesis?.cancel();
-    };
-  }, [isActive, mode, speak]);
+  }, [phaseLabel, running, settings.voice, settings.vibration]);
 
-  if (mode === 'mantra') {
-    return <MantraScreen onExit={() => setMode('relax')} />;
+  function open(selection: Technique) {
+    offset.current = 0;
+    started.current = null;
+    setElapsed(0);
+    setComplete(false);
+    setNotice('');
+    setTechnique(selection);
+    setPanel('session');
+  }
+
+  if (!technique) return (
+    <section className="zen-section">
+      <h1 className="zen-title">Breathing techniques</h1>
+      <div className="zen-segments" aria-label="Breathing techniques">
+        <button aria-pressed={!custom} onClick={() => setCustom(false)}>Guided</button>
+        <button aria-pressed={custom} onClick={() => setCustom(true)}>Custom</button>
+      </div>
+      {custom ? (
+        <form className="space-y-4" onSubmit={event => {
+          event.preventDefault();
+          try { updateDevice(accountId, 'breathing-custom', initialCustom, () => timing); } catch { /* This practice can still run. */ }
+          open({ title: 'Custom breathing', subtitle: 'Your breathing rhythm', accent: false, art: 'wave',
+            phases: phases(timing.inhale, timing.hold, timing.exhale) });
+        }}>
+          {(['inhale', 'hold', 'exhale'] as const).map(name => (
+            <label key={name} className="flex items-center justify-between capitalize">{name} (seconds)
+              <input type="number" className="zen-field w-24" min={name === 'hold' ? 0 : 1} max={12}
+                required value={timing[name]} onChange={event => setTiming({ ...timing, [name]: Number(event.target.value) })} />
+            </label>
+          ))}
+          <Button type="submit">Open custom practice</Button>
+        </form>
+      ) : (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6">
+          {techniques.map(item => (
+            <button key={item.title} type="button" className="grid min-w-0 gap-1 text-left" onClick={() => open(item)}>
+              <span className={`mb-2 block overflow-hidden rounded-[14px] ${item.accent ? 'zen-accent' : 'zen-cream'}`}>
+                <BreathArt art={item.art} accent={item.accent} />
+              </span>
+              <span className="text-lg font-semibold">{item.title}</span>
+              <span className="zen-label">{item.subtitle}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const emphasized = technique.accent && panel === 'session';
+  const heading = panel === 'habit' ? 'Make this a habit' : panel === 'options' ? 'Settings' : technique.title;
+  function show(next: typeof panel) {
+    if (running) pause();
+    if (next === 'options') setDraftSettings(settings);
+    setPanel(next);
+    setNotice('');
   }
 
   return (
-    <div className="flex flex-col items-center space-y-12 py-6 relative overflow-hidden">
-      {/* Background Texture */}
-      <div className="absolute inset-0 z-[-1] opacity-5 grayscale mix-blend-multiply dark:mix-blend-overlay pointer-events-none">
-        <img 
-          src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&q=80&w=1000" 
-          alt="Nature" 
-          className="w-full h-full object-cover"
-          referrerPolicy="no-referrer"
-        />
-      </div>
-
-      <header className="w-full flex justify-between items-center z-10">
-        <div className="w-10" />
-        <div className="flex flex-col items-center">
-          <span className="text-on-surface-variant text-[10px] font-bold tracking-[0.2em] uppercase">
-            {isActive ? 'Session In Progress' : 'Ready To Begin'}
-          </span>
-          <span className="font-bold text-lg tracking-tight">
-            {mode === 'guided' ? 'Guided Meditation Voice' : mode === 'box' ? 'Box Breathing' : 'Mindful Breathing'}
-          </span>
-        </div>
-        <button 
-          onClick={toggleAudio}
-          className={cn(
-            "w-10 h-10 flex items-center justify-center rounded-full backdrop-blur-xl transition-all",
-            isAudioOn ? "bg-primary/20 text-primary" : "bg-surface-variant text-on-surface-variant/50"
-          )}
-          title={isAudioOn ? "Mute Voice Guidance" : "Unmute Voice Guidance"}
-        >
-          {isAudioOn ? <Volume2 size={20} /> : <VolumeX size={20} />}
-        </button>
+    <section className={`zen-session gap-5 p-5 ${emphasized ? 'zen-accent' : 'zen-cream'}`}>
+      <header className="relative px-8 text-center">
+        <button type="button" className="absolute left-0 top-0 pt-1" aria-label="Back" onClick={() => {
+          if (panel !== 'session') show('session');
+          else { pause(); setTechnique(undefined); }
+        }}><ChevronLeft /></button>
+        <h1 className="zen-title">{heading}</h1>
+        {panel !== 'options' && <p className="zen-label">{panel === 'habit' ? 'Add it to your schedule' : technique.subtitle}</p>}
       </header>
-
-      <main className="flex flex-col items-center justify-center space-y-12 text-center py-6">
-        <div className="relative flex items-center justify-center">
-          <motion.div
-            animate={{
-              scale: isActive ? (phase === 'Inhale' ? 1.5 : phase === 'Exhale' ? 1 : phase === 'Hold' ? 1.5 : 1) : 1,
-            }}
-            transition={{
-              duration: 4,
-              ease: "easeInOut"
-            }}
-            className="w-64 h-64 md:w-72 md:h-72 rounded-full bg-gradient-to-br from-primary/40 to-secondary/40 backdrop-blur-sm border-4 border-white/50 dark:border-white/10 flex flex-col items-center justify-center shadow-[0_0_80px_rgba(141,168,145,0.2)]"
-          >
-            <div className="z-10 text-center">
-              <span className="block text-5xl font-bold tracking-tighter mb-2">{formatTime(timeLeft)}</span>
-              <span className="block text-sm font-bold opacity-60 tracking-[0.2em] uppercase">
-                {isActive ? phase : 'Ready?'}
-              </span>
-            </div>
-            <div className="absolute inset-4 rounded-full border border-white/20"></div>
-          </motion.div>
-          
-          <div className="absolute w-[115%] h-[115%] rounded-full border border-dashed border-primary/20 animate-[spin_30s_linear_infinite]"></div>
-        </div>
-
-        <p className="text-on-surface-variant text-lg font-medium max-w-xs">
-          {isActive 
-            ? mode === 'guided' 
-              ? 'Listen to the voice guidance and let your shoulders drop...' 
-              : phase === 'Inhale' ? 'Breathe in deeply...' : phase === 'Hold' ? 'Hold your breath...' : phase === 'Exhale' ? 'Slowly exhale...' : 'Rest and prepare...'
-            : mode === 'guided'
-              ? 'Guided Voice Meditation ready. Ensure your volume is up or tap the speaker.'
-              : 'Follow the circle as it expands and contracts. Let your body soften.'}
-        </p>
-      </main>
-
-      <div className="w-full space-y-6">
-        <div className="grid grid-cols-5 gap-1.5">
-          <Card 
-            onClick={() => { setMode('relax'); handleRestart(); }}
-            className={cn(
-              "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all",
-              mode === 'relax' ? "border-primary ring-2 ring-primary/20" : "opacity-60"
+      {panel === 'habit' ? <BreathSchedule accountId={accountId} /> : (
+        <>
+          <div className="grid content-center justify-items-center text-center">
+            <div className={`w-full max-w-[360px] motion-safe:transition-transform motion-safe:duration-1000 ${running && phaseLabel === 'Inhale' ? 'motion-safe:scale-105' : ''}`}><BreathArt art={technique.art} accent={emphasized} /></div>
+            {panel === 'session' && (running || elapsed > 0 || complete) && (
+              <p role="status" className="text-sm font-medium">{complete ? 'Practice complete' : `${cue?.phase.label} · ${cue?.remaining}s`}</p>
             )}
-          >
-            <Flower size={16} className="text-primary" />
-            <div className="text-left">
-              <p className="font-bold text-[10px]">Relax</p>
-              <p className="text-[7px] text-on-surface-variant uppercase font-bold">4-4-4</p>
-            </div>
-          </Card>
-          <Card 
-            onClick={() => { setMode('box'); handleRestart(); }}
-            className={cn(
-              "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all",
-              mode === 'box' ? "border-primary ring-2 ring-primary/20" : "opacity-60"
+            {panel === 'about' && (
+              <>
+                <div className="flex flex-wrap justify-center gap-5">
+                  {technique.phases.map(phase => <div key={phase.label}><strong>{phase.seconds}s</strong><p className="zen-label">{phase.label}</p></div>)}
+                </div>
+                <p className="zen-label mt-5">Sit comfortably and follow the cues at a pace that feels easy. Stop or return to your natural breathing whenever you need.</p>
+              </>
             )}
-          >
-            <Grid size={16} className="text-secondary" />
-            <div className="text-left">
-              <p className="font-bold text-[10px]">Box</p>
-              <p className="text-[7px] text-on-surface-variant uppercase font-bold">Equal</p>
-            </div>
-          </Card>
-          <Card 
-            onClick={() => { setMode('mantra'); handleRestart(); }}
-            className={cn(
-              "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all bg-primary/5",
-              "hover:border-primary/40"
-            )}
-          >
-            <span className="text-sm text-primary font-serif font-bold leading-none">ॐ</span>
-            <div className="text-left">
-              <p className="font-bold text-[10px] text-primary">Mantra</p>
-              <p className="text-[7px] text-on-surface-variant uppercase font-bold">Sacred</p>
-            </div>
-          </Card>
-          <Card 
-            onClick={() => { setMode('guided'); handleRestart(); }}
-            className={cn(
-              "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all",
-              mode === 'guided' ? "border-primary ring-2 ring-primary/20" : "opacity-60"
-            )}
-          >
-            <Sparkles size={16} className="text-accent" />
-            <div className="text-left">
-              <p className="font-bold text-[10px]">Guided</p>
-              <p className="text-[7px] text-on-surface-variant uppercase font-bold">Voice</p>
-            </div>
-          </Card>
-        </div>
-
-        <div className="grid grid-cols-12 gap-3">
-          <Button 
-            size="lg" 
-            className="col-span-8 py-5 text-lg font-bold"
-            onClick={() => {
-              if (!isActive) {
-                const remaining = timeLeft || 300;
-                setTimeLeft(remaining);
-                deadline.current = Date.now() + remaining * 1000;
-              }
-              setIsActive(!isActive);
-            }}
-          >
-            {isActive ? <Pause size={22} fill="currentColor" className="mr-2" /> : <Play size={22} fill="currentColor" className="mr-2" />}
-            {isActive ? 'Pause Session' : timeLeft === 0 ? 'Start Another Session' : timeLeft < 300 ? 'Resume Session' : 'Start Session'}
-          </Button>
-
-          <Button 
-            variant="secondary"
-            size="lg" 
-            className="col-span-4 py-5 text-sm font-bold flex items-center justify-center gap-1 bg-surface-variant hover:bg-surface-variant/80 text-on-surface"
-            onClick={handleRestart}
-            title="Restart Session"
-          >
-            <RotateCcw size={18} />
-            <span>Restart</span>
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          <div className="h-1.5 w-full bg-surface-variant rounded-full overflow-hidden">
-            <motion.div 
-              animate={{ width: `${((300 - timeLeft) / 300) * 100}%` }}
-              className="h-full bg-primary rounded-full"
-            />
           </div>
-          <div className="flex justify-between px-1">
-            <span className="text-[10px] font-bold text-outline uppercase tracking-wider">Elapsed: {formatTime(300 - timeLeft)}</span>
-            <span className="text-[10px] font-bold text-outline uppercase tracking-wider">Goal: 05:00</span>
-          </div>
-        </div>
-      </div>
-    </div>
+          {panel === 'options' ? (
+            <form className="space-y-4" onSubmit={event => {
+              event.preventDefault();
+              try { updateDevice(accountId, 'breathing-options', initialSettings, () => draftSettings); setSettings(draftSettings); show('session'); }
+              catch { setNotice('Could not save your breathing settings.'); }
+            }}>
+              {([['voice', 'Breathing audio'], ['sound', 'Background sound'], ['vibration', 'Vibration']] as const).map(([key, label]) => (
+                <label key={key} className="flex cursor-pointer items-center justify-between border-b border-border pb-3 text-sm">
+                  {label}
+                  <span className="relative inline-flex items-center">
+                    <input type="checkbox" role="switch" className="peer sr-only" checked={draftSettings[key]}
+                      onChange={event => setDraftSettings({ ...draftSettings, [key]: event.target.checked })} />
+                    <span className="zen-switch" aria-hidden="true" />
+                  </span>
+                </label>
+              ))}
+              <label className="flex items-center justify-between text-sm">Duration (minutes)
+                <input type="number" className="zen-field w-20" min="1" max="20" required value={draftSettings.minutes}
+                  onChange={event => setDraftSettings({ ...draftSettings, minutes: Number(event.target.value) })} />
+              </label>
+              <Button type="submit" className="mx-auto">Save settings</Button>
+            </form>
+          ) : panel === 'session' && (
+            <div className="grid justify-items-center gap-5 pb-4">
+              <div className="flex gap-4">
+                <button className="zen-icon-button" aria-label="Make this a habit" onClick={() => show('habit')}><RepeatIcon size={20} /></button>
+                <button className="zen-icon-button" aria-label="About this exercise" onClick={() => show('about')}><Info size={20} /></button>
+                <button className="zen-icon-button" aria-label="Breathing settings" onClick={() => show('options')}><SlidersHorizontal size={20} /></button>
+              </div>
+              <Button className={`min-w-36 ${emphasized ? 'bg-white text-primary hover:bg-white/90' : ''}`} onClick={() => {
+                if (running) { pause(); return; }
+                if (complete) { offset.current = 0; setElapsed(0); setComplete(false); }
+                started.current = performance.now();
+                setRunning(true);
+              }}>{running ? 'Pause' : complete ? 'Practice again' : elapsed > 0 ? 'Resume' : 'Start'}</Button>
+              {!complete && elapsed >= 1 && <Button variant="ghost" onClick={() => finish(currentTime())}>Finish practice</Button>}
+            </div>
+          )}
+        </>
+      )}
+      {notice && <p role="status" className="zen-label text-center">{notice}</p>}
+    </section>
   );
-};
-
+}

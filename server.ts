@@ -54,15 +54,15 @@ async function startServer() {
   }
 
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`PanicAnchor listening on http://localhost:${port}`);
+    console.log(`ZenFlow listening on http://localhost:${port}`);
   });
   server.on('error', error => {
-    console.error('Could not start PanicAnchor:', error.message);
+    console.error('Could not start ZenFlow:', error.message);
     process.exit(1);
   });
 }
 
 startServer().catch(error => {
-  console.error('Could not start PanicAnchor:', error.message);
+  console.error('Could not start ZenFlow:', error.message);
   process.exit(1);
 });

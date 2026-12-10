@@ -4,7 +4,7 @@ export const activityArea = 'anchor-activity';
 
 export interface Activity {
   id: string;
-  kind: 'check-in' | 'journal' | 'exposure' | 'meditation' | 'practice' | 'game' | 'recovery' | 'mantra';
+  kind: 'check-in' | 'journal' | 'exposure' | 'meditation' | 'practice' | 'game' | 'recovery' | 'mantra' | 'breathing';
   day: string;
 }
 

@@ -32,8 +32,8 @@ struct ExportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("PanicAnchor Health").font(.largeTitle.bold())
-            Text("Save up to 30 days of sleep, resting heart rate, and HRV to a JSON file. Import that file under Daily check-in in PanicAnchor. The exporter does not send data online.")
+            Text("ZenFlow Health").font(.largeTitle.bold())
+            Text("Save up to 30 days of sleep, resting heart rate, and HRV to a JSON file. Import that file under Daily check-in in ZenFlow. The exporter does not send data online.")
             Button(busy ? "Preparing export" : "Choose Apple Health data") {
                 busy = true
                 status = ""
@@ -54,7 +54,7 @@ struct ExportView: View {
         .padding()
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "panicanchor-health") { result in
             switch result {
-            case .success: status = "File saved. You can now import it in PanicAnchor."
+            case .success: status = "File saved. You can now import it in ZenFlow."
             case .failure(let error): status = error.localizedDescription
             }
             document = nil

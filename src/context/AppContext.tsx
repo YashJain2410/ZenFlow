@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged,
-  signInWithEmailAndPassword, signInWithPopup, signOut, type User,
+  signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail, signOut, type User,
 } from 'firebase/auth';
 import { deleteDoc, setDoc } from 'firebase/firestore';
 import { auth } from '../lib/firebase';
@@ -25,6 +25,7 @@ const AuthContext = createContext<{
   loading: boolean;
   loginWithEmail: (email: string, password: string, createAccount: boolean) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   enterDemo: () => void;
   logoutUser: () => Promise<void>;
 } | null>(null);
@@ -54,6 +55,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await signInWithPopup(auth, new GoogleAuthProvider());
   };
 
+  const resetPassword = async (email: string) => {
+    if (!auth) throw new Error('Firebase sign-in is unavailable');
+    await sendPasswordResetEmail(auth, email.trim());
+  };
+
   const enterDemo = () => {
     setDemo(true);
     try { writeStored(DEMO_LOGIN_KEY, true); } catch { /* The demo still works for this tab. */ }
@@ -70,7 +76,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     : demo ? 'demo' : null;
 
   return (
-    <AuthContext.Provider value={{ firebaseUser, accountId, loading, loginWithEmail, loginWithGoogle, enterDemo, logoutUser }}>
+    <AuthContext.Provider value={{ firebaseUser, accountId, loading, loginWithEmail, loginWithGoogle, resetPassword, enterDemo, logoutUser }}>
       {children}
     </AuthContext.Provider>
   );
