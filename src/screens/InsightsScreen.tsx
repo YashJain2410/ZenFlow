@@ -1,38 +1,39 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Card, ProgressRing, Button } from '../components/UI';
-import { TrendingUp, Moon, Coffee, Smile, Sparkles, Calendar, HelpCircle, CheckCircle2, X, Plus, Clock } from 'lucide-react';
-import { AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
+import { Moon, Coffee, Smile, Sparkles, Calendar, HelpCircle, CheckCircle2, X } from 'lucide-react';
+import { AreaChart, Area, XAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import { cn } from '../lib/utils';
 
-const data = [
-  { name: 'Mon', value: 40 },
-  { name: 'Tue', value: 35 },
-  { name: 'Wed', value: 55 },
-  { name: 'Thu', value: 45 },
-  { name: 'Fri', value: 60 },
-  { name: 'Sat', value: 75 },
-  { name: 'Sun', value: 65 },
-];
+import { useAppContext } from '../context/AppContext';
+import { accountStorageKey, readStored, writeStored } from '../lib/accountStorage';
+
+interface DailyVitals {
+  sleep?: string;
+  mood?: string;
+  caffeine?: string;
+}
+
+function dayKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
 
 export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void }) => {
   const [activeVitalModal, setActiveVitalModal] = useState<'sleep' | 'mood' | 'caffeine' | null>(null);
   const [showExposureInfo, setShowExposureInfo] = useState(false);
 
-  // Vitals State
-  const [vitals, setVitals] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('zenflow_vitals');
-      if (saved) {
-        try { return JSON.parse(saved); } catch (e) {}
-      }
-    }
-    return {
-      sleep: '7.5 hrs',
-      mood: '😊 Calm',
-      caffeine: '1 cup',
-      lastLogged: 'Today, 8:30 AM'
-    };
+  const { accountId, calmScore } = useAppContext();
+  const storageKey = accountStorageKey(accountId, 'daily-vitals');
+  const [journal, setJournal] = useState(() => readStored<Record<string, DailyVitals>>(storageKey, {}));
+  const [saveError, setSaveError] = useState('');
+  const today = new Date();
+  const todayKey = dayKey(today);
+  const vitals = journal[todayKey] ?? {};
+  const sleepHistory = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(date.getDate() - (6 - index));
+    const hours = parseFloat(journal[dayKey(date)]?.sleep ?? '');
+    return { name: date.toLocaleDateString(undefined, { weekday: 'short' }), value: Number.isFinite(hours) ? hours : null };
   });
 
   // Inputs for modals
@@ -41,19 +42,24 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
   const [caffeineVal, setCaffeineVal] = useState('1');
   const [logSuccess, setLogSuccess] = useState('');
 
-  const saveVitals = (newVitals: Partial<typeof vitals>) => {
-    const updated = {
-      ...vitals,
-      ...newVitals,
-      lastLogged: 'Just now'
-    };
-    setVitals(updated);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('zenflow_vitals', JSON.stringify(updated));
+  useEffect(() => {
+    if (!logSuccess) return;
+    const timeout = window.setTimeout(() => setLogSuccess(''), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [logSuccess]);
+
+  const saveVitals = (newVitals: DailyVitals) => {
+    const current = readStored<Record<string, DailyVitals>>(storageKey, {});
+    const updated = { ...current, [todayKey]: { ...current[todayKey], ...newVitals } };
+    setSaveError('');
+    try {
+      writeStored(storageKey, updated);
+      setJournal(updated);
+      setLogSuccess('Vitals saved.');
+      setActiveVitalModal(null);
+    } catch {
+      setSaveError('Could not save your vitals on this device. Please try again.');
     }
-    setLogSuccess('Vitals logged successfully!');
-    setTimeout(() => setLogSuccess(''), 3000);
-    setActiveVitalModal(null);
   };
 
   return (
@@ -63,6 +69,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
         <p className="text-on-surface-variant text-lg">Visualize your journey to inner peace.</p>
       </section>
 
+      {saveError && <p role="alert" className="text-sm text-error">{saveError}</p>}
       {logSuccess && (
         <motion.div 
           initial={{ opacity: 0, y: -10 }}
@@ -79,12 +86,12 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-primary/10 rounded-full blur-3xl"></div>
         <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-tertiary/10 rounded-full blur-3xl"></div>
         
-        <ProgressRing value={75} label="RESILIENCE" size={180} />
+        <ProgressRing value={calmScore} label="CALM SCORE" size={180} />
         
         <div className="text-center mt-6 space-y-2">
-          <h2 className="text-2xl font-bold text-on-surface">Steady Progress</h2>
+          <h2 className="text-2xl font-bold text-on-surface">Practice progress</h2>
           <p className="text-on-surface-variant text-sm max-w-xs mx-auto leading-relaxed">
-            Your emotional regulation is showing strong recovery patterns today.
+            Your calm score increases when you save a completed mantra practice.
           </p>
         </div>
       </Card>
@@ -93,7 +100,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
       <section className="space-y-4">
         <div className="flex justify-between items-center px-1">
           <h3 className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Log Your Vitals</h3>
-          <span className="text-[10px] text-outline font-bold uppercase">Last: {vitals.lastLogged}</span>
+          <span className="text-[10px] text-outline font-bold uppercase">Today</span>
         </div>
         
         <div className="grid grid-cols-3 gap-3">
@@ -105,7 +112,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
               <Moon size={20} />
             </div>
             <span className="text-xs font-bold text-on-surface">Sleep</span>
-            <span className="text-[10px] text-primary font-bold">{vitals.sleep}</span>
+            <span className="text-[10px] text-primary font-bold">{vitals.sleep ?? 'Not logged'}</span>
           </button>
 
           <button 
@@ -116,7 +123,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
               <Smile size={20} />
             </div>
             <span className="text-xs font-bold text-on-surface">Mood</span>
-            <span className="text-[10px] text-tertiary font-bold truncate max-w-[80px]">{vitals.mood}</span>
+            <span className="text-[10px] text-tertiary font-bold truncate max-w-[80px]">{vitals.mood ?? 'Not logged'}</span>
           </button>
 
           <button 
@@ -127,7 +134,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
               <Coffee size={20} />
             </div>
             <span className="text-xs font-bold text-on-surface">Caffeine</span>
-            <span className="text-[10px] text-orange-500 font-bold">{vitals.caffeine}</span>
+            <span className="text-[10px] text-orange-500 font-bold">{vitals.caffeine ?? 'Not logged'}</span>
           </button>
         </div>
       </section>
@@ -166,51 +173,24 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
             <ol className="list-decimal list-inside space-y-1.5 pl-1">
               <li><strong>Step 1:</strong> Start with mild triggers (e.g., visiting a quiet cafe for 5 minutes).</li>
               <li><strong>Step 2:</strong> Practice your breathing skills while facing the situation.</li>
-              <li><strong>Step 3:</strong> Mark completed steps in your Therapy tab to retrain your nervous system that panic signals are false alarms.</li>
+              <li><strong>Step 3:</strong> Mark steps you completed in the Exposure Steps section below. Go at your own pace.</li>
             </ol>
           </motion.div>
         )}
       </Card>
 
-      <div className="grid grid-cols-2 gap-4">
-        <Card className="bg-surface-variant/30 border-none p-5 flex flex-col justify-between">
-          <div className="flex justify-between items-start mb-4">
-            <Moon size={20} className="text-primary fill-primary" />
-            <span className="text-[10px] font-bold px-2 py-1 bg-white/50 dark:bg-black/20 rounded-full text-primary tracking-tight">OPTIMAL</span>
-          </div>
-          <div>
-            <p className="text-xs font-bold text-on-surface-variant mb-1">Rest Quality</p>
-            <p className="text-xl font-bold text-on-surface">{vitals.sleep}</p>
-          </div>
-          <p className="text-[10px] text-outline mt-4">Log daily for Cortisol analysis</p>
-        </Card>
-
-        <Card className="bg-tertiary/10 border-none p-5 flex flex-col justify-between">
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingUp size={20} className="text-tertiary" />
-            <span className="text-[10px] font-bold text-tertiary tracking-widest uppercase">Trend Alert</span>
-          </div>
-          <div>
-            <p className="text-sm font-bold text-on-surface mb-1">Morning Peaks</p>
-            <p className="text-xs text-on-surface-variant leading-relaxed">
-              Cortisol levels typically rise at 8:15 AM. Plan your deep breathing then.
-            </p>
-          </div>
-        </Card>
-      </div>
-
       <Card className="p-6 space-y-6">
         <div className="flex justify-between items-end mb-4">
           <div>
-            <h2 className="text-lg font-bold text-on-surface">Weekly Outlook</h2>
-            <p className="text-xs text-on-surface-variant">Stress Level Volatility</p>
+            <h2 className="text-lg font-bold text-on-surface">Sleep this week</h2>
+            <p className="text-xs text-on-surface-variant">Hours logged each day</p>
           </div>
           <Calendar size={20} className="text-on-surface-variant" />
         </div>
 
-        <div className="h-48 w-full">
+        {sleepHistory.some(day => day.value !== null) ? <div className="h-48 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data}>
+            <AreaChart data={sleepHistory}>
               <defs>
                 <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1" >
                   <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.3}/>
@@ -236,7 +216,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
               />
             </AreaChart>
           </ResponsiveContainer>
-        </div>
+        </div> : <p className="text-sm text-on-surface-variant">Log your sleep to see it here.</p>}
       </Card>
 
       <Button onClick={onBeginRelief} className="w-full py-5 text-lg shadow-xl">
@@ -288,6 +268,7 @@ export const InsightsScreen = ({ onBeginRelief }: { onBeginRelief: () => void })
                   </div>
                   <Button 
                     className="w-full py-4 text-sm font-bold"
+                    disabled={!Number.isFinite(Number(sleepVal)) || !sleepVal || Number(sleepVal) < 0 || Number(sleepVal) > 24}
                     onClick={() => saveVitals({ sleep: `${sleepVal} hrs` })}
                   >
                     Save Sleep Log

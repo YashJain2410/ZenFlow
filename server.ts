@@ -1,151 +1,61 @@
-import express from 'express';
-import path from 'path';
-import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI } from '@google/genai';
-import dotenv from 'dotenv';
+import 'dotenv/config';
+import express, { type ErrorRequestHandler } from 'express';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import mantraRoutes from './src/backend/routes/mantraRoutes';
-
-dotenv.config();
+import geminiRoutes from './src/backend/routes/geminiRoutes';
 
 const app = express();
-const PORT = 3000;
+app.disable('x-powered-by');
 
-app.use(express.json());
+const api = express.Router();
+api.use(express.json({ limit: '32kb' }));
+api.use('/mantra/sessions', mantraRoutes);
+api.use('/gemini', geminiRoutes);
+api.use((_req, res) => res.status(404).json({ error: 'API route not found' }));
 
-// Mount Mantra Sessions API
-app.use('/api/mantra/sessions', mantraRoutes);
-
-// Helper to get Gemini Client
-const getAiClient = () => {
-  try {
-    const key = process.env.GEMINI_API_KEY;
-    if (key && typeof key === 'string' && key.trim() !== '') {
-      return new GoogleGenAI({ apiKey: key });
-    }
-  } catch (e) {
-    console.warn("AI client initialization fallback:", e);
-  }
-  return null;
+const handleApiError: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error.status === 413) res.status(413).json({ error: 'Request body is too large' });
+  else if (error.status === 400) res.status(400).json({ error: 'Invalid JSON body' });
+  else res.status(500).json({ error: 'Internal server error' });
 };
-
-// API: Chat Proxy
-app.post('/api/gemini/chat', async (req, res) => {
-  try {
-    const { input } = req.body;
-    const ai = getAiClient();
-    
-    if (!ai) {
-      return res.status(503).json({ 
-        error: "AI service unavailable", 
-        fallbackMessage: "Thank you for sharing. Remember to take slow, steady breaths. Inhale for 4 seconds, hold, and gently exhale. I am here with you." 
-      });
-    }
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: [
-        { role: 'user', parts: [{ text: `You are ZenBot, a compassionate mental wellness companion. Help the user with their concerns. User says: ${input}` }] }
-      ],
-      config: {
-        systemInstruction: "You are ZenBot, a calm, empathetic, and supportive AI companion for a mental wellness app called ZenFlow. Your goal is to provide immediate comfort, mindfulness tips, and a safe space for users. Keep responses concise, warm, and helpful. If a user is in crisis, gently suggest professional help or the SOS feature.",
-      }
-    });
-
-    res.json({ text: response.text || "I'm here for you. Could you tell me more?" });
-  } catch (error) {
-    console.error("Chat API error:", error);
-    res.status(500).json({ error: "Internal error" });
-  }
-});
-
-// API: Mantra Guidance Proxy
-app.post('/api/gemini/mantra-guidance', async (req, res) => {
-  try {
-    const { selectedMantra, duration, userMood, optionalUserIntent } = req.body;
-    const ai = getAiClient();
-
-    if (!ai) {
-      return res.status(503).json({ error: "AI service unavailable" });
-    }
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: [
-        { 
-          role: 'user', 
-          parts: [
-            { text: `Provide short calming guidance for a mantra session. 
-Mantra: ${selectedMantra?.title || 'None'}
-Duration: ${duration} seconds
-User Mood: ${userMood || 'Neutral'}
-Optional Intent: ${optionalUserIntent || 'None'}
-` }
-          ] 
-        }
-      ],
-      config: {
-        systemInstruction: `You are a calm, supportive spiritual wellness guide. Provide short calming guidance based on the context.
-Requirements:
-1. Keep responses short and use calm, supportive language.
-2. Spiritual practice is optional. Never assume the user's religion or pressure users to adopt a belief.
-3. Never claim one spiritual tradition is superior to another.
-4. Never make medical claims, and never claim that chanting will cure panic attacks or illnesses.
-5. Never discourage professional medical care or replace emergency medical support.
-6. Do not diagnose the user.
-7. Respect the user's chosen mantra. Never alter a custom mantra, and do not reinterpret custom mantras without explicit user request.
-8. Avoid unnecessarily modifying sacred phrases.
-9. Do not generate fear-based spiritual messaging, frightening, guilt-inducing, supernatural, or threatening statements.
-10. Do not imply spiritual punishment or guaranteed spiritual outcomes (e.g., "Negative energy is causing your illness", "This guarantees healing").
-11. Keep guidance focused on: breathing, attention, relaxation, grounding, personal intention, and peaceful repetition.
-12. Avoid excessive religious interpretation unless explicitly requested.
-
-Output exactly as a valid JSON object with these keys:
-{
-  "guidance": "A short, supportive opening sentence.",
-  "breathingSuggestion": "A brief suggestion for their breathing.",
-  "sessionIntention": "A very short intention setting statement."
-}
-`,
-        responseMimeType: "application/json",
-      }
-    });
-
-    res.json({ text: response.text });
-  } catch (error) {
-    console.error("Mantra Guidance API error:", error);
-    res.status(500).json({ error: "Internal error" });
-  }
-});
-
+api.use(handleApiError);
+app.use('/api', api);
 
 async function startServer() {
-  const mongoUri = process.env.MONGODB_URI;
+  const port = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
+
+  const mongoUri = process.env.MONGODB_URI?.trim();
   if (mongoUri) {
-    mongoose.connect(mongoUri)
-      .then(() => console.log('Connected to MongoDB successfully.'))
-      .catch(err => console.error('Failed to connect to MongoDB:', err));
-  } else {
-    console.warn('MONGODB_URI environment variable not found. Database features will fail until configured.');
+    mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 })
+      .then(() => console.log('Connected to MongoDB'))
+      .catch(() => console.error('Could not connect to MongoDB. Mantra sessions remain available locally.'));
   }
 
-  if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
+  if (process.argv.includes('--dev')) {
+    const { createServer } = await import('vite');
+    const vite = await createServer({ server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const clientPath = path.resolve(__dirname, 'client');
+    app.use(express.static(clientPath));
+    app.get('*', (req, res, next) => {
+      if (path.extname(req.path) || !req.accepts('html')) return next();
+      res.sendFile(path.join(clientPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`ZenFlow listening on http://localhost:${port}`);
+  });
+  server.on('error', error => {
+    console.error('Could not start ZenFlow:', error.message);
+    process.exit(1);
   });
 }
 
-startServer();
+startServer().catch(error => {
+  console.error('Could not start ZenFlow:', error.message);
+  process.exit(1);
+});

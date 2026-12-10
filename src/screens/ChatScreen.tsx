@@ -1,10 +1,10 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { useState, useRef, useEffect } from 'react';
 import { Card, Button } from '../components/UI';
-import { Send, Bot, Users, AlertTriangle, BookOpen, Music, Moon, Edit3, Loader2 } from 'lucide-react';
+import { Send, Bot, AlertTriangle, BookOpen, Music, Moon, Edit3, Loader2 } from 'lucide-react';
+import type { Tab } from '../components/Navigation';
 import { cn } from '../lib/utils';
 
-export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) => {
+export const ChatScreen = ({ onNavigate, onSOS }: { onNavigate: (tab: Tab) => void; onSOS: () => void }) => {
   const [messages, setMessages] = useState([
     { role: 'bot', text: "Hello! I'm ZenBot. How are you feeling today?" },
   ]);
@@ -18,6 +18,8 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
     }
   }, [messages, isTyping]);
 
+  const fallback = 'AI guidance is unavailable. Feel your feet on the floor and take a moment to breathe at a comfortable pace.';
+
   const handleSend = async () => {
     if (!input.trim() || isTyping) return;
 
@@ -30,21 +32,15 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
       const response = await fetch('/api/gemini/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: userMessage.text })
+        body: JSON.stringify({ input: userMessage.text }),
+        signal: AbortSignal.timeout(12000),
       });
 
-      if (!response.ok) {
-        const err = await response.json();
-        setMessages(prev => [...prev, { role: 'bot', text: err.fallbackMessage || "I'm here for you. Take a slow, grounding breath and focus on the present moment." }]);
-        setIsTyping(false);
-        return;
-      }
-
       const data = await response.json();
-      setMessages(prev => [...prev, { role: 'bot', text: data.text }]);
-    } catch (error) {
-      console.error("Chat error:", error);
-      setMessages(prev => [...prev, { role: 'bot', text: "I'm here for you. Take a slow, grounding breath and focus on the present moment." }]);
+      const reply = response.ok ? data.text : data.fallbackMessage;
+      setMessages(prev => [...prev, { role: 'bot', text: typeof reply === 'string' ? reply : fallback }]);
+    } catch {
+      setMessages(prev => [...prev, { role: 'bot', text: fallback }]);
     } finally {
       setIsTyping(false);
     }
@@ -54,7 +50,7 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
     <div className="space-y-8 pb-10">
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight text-on-surface">How can we help?</h1>
-        <p className="text-on-surface-variant text-lg">Our team and community are here to support your journey.</p>
+        <p className="text-on-surface-variant text-lg">Chat with ZenBot or open guided relief.</p>
       </section>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -65,7 +61,7 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
             </div>
             <div>
               <h3 className="font-bold text-on-surface">ZenBot</h3>
-              <p className="text-[10px] text-primary font-bold uppercase tracking-widest">Always Online</p>
+              <p className="text-[10px] text-primary font-bold uppercase tracking-widest">AI wellness companion</p>
             </div>
           </div>
 
@@ -94,13 +90,14 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
           <div className="mt-6 relative">
             <input 
               type="text" 
-              value={input}
+              value={input} maxLength={4000} aria-label="Message ZenBot"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSend()}
               placeholder="Type your message..."
               className="w-full bg-surface-variant/50 border-none rounded-full px-6 py-4 text-sm focus:ring-2 focus:ring-primary/20 text-on-surface placeholder:text-on-surface-variant/60"
             />
             <button 
+              aria-label="Send message"
               onClick={handleSend}
               disabled={isTyping}
               className="absolute right-2 top-2 bottom-2 w-10 h-10 bg-primary text-white rounded-full flex items-center justify-center hover:scale-105 transition-transform disabled:opacity-50"
@@ -116,37 +113,28 @@ export const ChatScreen = ({ onNavigate }: { onNavigate: (tab: any) => void }) =
               <AlertTriangle size={20} />
               <span className="text-sm uppercase tracking-widest">Emergency</span>
             </div>
-            <p className="text-xs text-on-surface-variant mb-4">Immediate help is available 24/7 if you are in crisis.</p>
-            <Button variant="danger" className="w-full py-3 text-sm">
-              Call Support
+            <p className="text-xs text-on-surface-variant mb-4">Find your saved contacts and guided grounding in Crisis Mode.</p>
+            <Button variant="danger" onClick={onSOS} className="w-full py-3 text-sm">
+              Open Crisis Mode
             </Button>
           </div>
 
-          <div className="bg-tertiary/10 border border-tertiary/20 rounded-[2rem] p-6 flex flex-col justify-between h-[215px]">
-            <div className="flex items-center gap-2 text-tertiary font-bold mb-2">
-              <Users size={20} />
-              <span className="text-sm uppercase tracking-widest">Community</span>
-            </div>
-            <p className="text-xs text-on-surface-variant mb-4">Connect with others who understand your journey.</p>
-            <Button variant="secondary" className="w-full py-3 text-sm bg-tertiary hover:bg-tertiary/90">
-              Join Discussion
-            </Button>
-          </div>
+
         </div>
       </div>
 
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-on-surface">Helpful Resources</h2>
-          <button className="text-sm font-bold text-primary">View All</button>
+          <button className="text-sm font-bold text-primary" onClick={() => onNavigate('library')}>View All</button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { icon: BookOpen, label: 'Anxiety Guide', desc: 'Step-by-step relief', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary', tab: 'library' },
+          {([
+            { icon: BookOpen, label: 'Anxiety Guide', desc: 'Step-by-step relief', color: 'text-primary', bg: 'bg-primary/10', border: 'border-primary', tab: 'relief' },
             { icon: Music, label: 'Calm Sounds', desc: 'Nature & ambient', color: 'text-tertiary', bg: 'bg-tertiary/10', border: 'border-tertiary', tab: 'library' },
             { icon: Moon, label: 'Sleep Better', desc: 'Restorative habits', color: 'text-secondary', bg: 'bg-secondary/10', border: 'border-secondary', tab: 'library' },
             { icon: Edit3, label: 'Daily Journal', desc: 'Track your mood', color: 'text-on-surface-variant', bg: 'bg-surface-variant', border: 'border-border', tab: 'insights' },
-          ].map((item, i) => (
+          ] as const).map((item, i) => (
             <Card 
               key={i} 
               className={cn("p-5 border-b-4 transition-all hover:-translate-y-1 cursor-pointer", item.border)}

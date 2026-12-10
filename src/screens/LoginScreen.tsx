@@ -1,23 +1,24 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Button } from '../components/UI';
-import { signInWithGoogle } from '../lib/firebase';
+import { isFirebaseConfigured } from '../lib/firebase';
 import { Wind, Mail, Lock, ArrowRight, ChevronLeft } from 'lucide-react';
-import { useAppContext } from '../context/AppContext';
+import { useZenFlowAuth } from '../context/AppContext';
 
 export const LoginScreen = () => {
   const [showEmailLogin, setShowEmailLogin] = useState(false);
+  const [createAccount, setCreateAccount] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { loginWithEmail } = useAppContext();
+  const { loginWithEmail, loginWithGoogle, enterDemo } = useZenFlowAuth();
 
   const handleGoogleLogin = async () => {
     setLoading(true);
     setError('');
     try {
-      await signInWithGoogle();
+      await loginWithGoogle();
     } catch (err: any) {
       if (err.code === 'auth/popup-closed-by-user') return;
       if (err.code === 'auth/operation-not-allowed') {
@@ -36,7 +37,7 @@ export const LoginScreen = () => {
     setLoading(true);
     setError('');
     try {
-      await loginWithEmail(email, password);
+      await loginWithEmail(email, password, createAccount);
     } catch (err: any) {
       if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password') {
         setError("Invalid email or password. Please try again.");
@@ -79,7 +80,7 @@ export const LoginScreen = () => {
               exit={{ opacity: 0, x: 20 }}
               className="w-full space-y-4 pt-8"
             >
-              <Button 
+              {isFirebaseConfigured && <><Button
                 size="lg" 
                 className="w-full py-6 text-lg font-bold shadow-lg hover:shadow-xl transition-all"
                 onClick={handleGoogleLogin}
@@ -104,13 +105,15 @@ export const LoginScreen = () => {
               >
                 <Mail size={20} className="mr-3" />
                 Continue with Email
+              </Button></>}
+
+              <Button variant="ghost" size="lg" className="w-full py-6 text-lg font-bold border border-outline-variant/30" onClick={enterDemo} disabled={loading}>
+                Try the demo
               </Button>
 
               {error && <p className="text-error text-xs font-bold pt-2">{error}</p>}
               
-              <p className="text-xs text-outline font-medium uppercase tracking-widest pt-4">
-                Secure • Private • Compassionate
-              </p>
+              <p className="text-sm text-on-surface-variant">Demo activity stays in this browser.</p>
             </motion.div>
           ) : (
             <motion.form 
@@ -135,11 +138,11 @@ export const LoginScreen = () => {
 
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Email Address</label>
+                  <label htmlFor="login-email" className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Email Address</label>
                   <div className="relative">
                     <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" size={18} />
                     <input 
-                      type="email" 
+                      type="email" id="login-email" autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"
@@ -150,11 +153,11 @@ export const LoginScreen = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Password</label>
+                  <label htmlFor="login-password" className="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1">Password</label>
                   <div className="relative">
                     <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" size={18} />
                     <input 
-                      type="password" 
+                      type="password" id="login-password" autoComplete={createAccount ? "new-password" : "current-password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
@@ -173,9 +176,15 @@ export const LoginScreen = () => {
                 className="w-full py-6 text-lg font-bold shadow-lg mt-4"
                 disabled={loading}
               >
-                {loading ? 'Processing...' : 'Sign In / Sign Up'}
+                {loading ? 'Processing...' : createAccount ? 'Create account' : 'Sign in'}
                 <ArrowRight size={20} />
               </Button>
+              <button type="button" className="text-sm font-bold text-primary" disabled={loading} onClick={() => {
+                setCreateAccount(!createAccount);
+                setError('');
+              }}>
+                {createAccount ? 'Already have an account? Sign in' : 'Need an account? Sign up'}
+              </button>
             </motion.form>
           )}
         </AnimatePresence>

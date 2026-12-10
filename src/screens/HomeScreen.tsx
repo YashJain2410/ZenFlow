@@ -1,4 +1,3 @@
-import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Card, ProgressRing, Button } from '../components/UI';
 import { useAppContext } from '../context/AppContext';
@@ -43,7 +42,7 @@ export const HomeScreen = ({ onSOS, onNavigate }: { onSOS: () => void, onNavigat
                     <div className="flex gap-2">
                       <button onClick={() => setStressLevel('low')} className={cn("px-2 py-1 rounded-md text-[10px] font-bold", stressLevel === 'low' ? "bg-primary text-white" : "bg-surface-variant")}>LOW</button>
                       <button onClick={() => setStressLevel('normal')} className={cn("px-2 py-1 rounded-md text-[10px] font-bold", stressLevel === 'normal' ? "bg-primary text-white" : "bg-surface-variant")}>NORM</button>
-                      <button onClick={() => setStressLevel('high')} className={cn("px-2 py-1 rounded-md text-[10px] font-bold", stressLevel === 'high' ? "bg-primary text-white" : "bg-surface-variant")}>HIGH</button>
+                      <button onClick={() => setStressLevel('high')} className={cn("px-2 py-1 rounded-md text-[10px] font-bold", "bg-surface-variant")}>HIGH</button>
                     </div>
                   </div>
                   <div className="w-full h-3 bg-surface-variant rounded-full overflow-hidden mb-4">
@@ -54,7 +53,7 @@ export const HomeScreen = ({ onSOS, onNavigate }: { onSOS: () => void, onNavigat
                     />
                   </div>
                   <p className="text-sm text-on-surface-variant leading-relaxed">
-                    Your stress levels are {stressLevel === 'low' ? '25% lower' : 'stable'} compared to yesterday.
+                    {stressLevel === 'low' ? 'You reported low stress.' : 'You reported a normal stress level.'}
                   </p>
                 </Card>
 

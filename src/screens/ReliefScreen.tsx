@@ -1,21 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Card, Button } from '../components/UI';
-import { X, Volume2, VolumeX, Play, Pause, RotateCcw, Flower, Grid, Brain, Sparkles } from 'lucide-react';
+import { Volume2, VolumeX, Play, Pause, RotateCcw, Flower, Grid, Sparkles } from 'lucide-react';
+import { formatTime } from '../lib/formatTime';
 import { cn } from '../lib/utils';
 
-import { SimulationScreen } from './SimulationScreen';
 import { MantraScreen } from './MantraScreen';
 
-export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
+export const ReliefScreen = () => {
   const [isActive, setIsActive] = useState(false);
-  const [mode, setMode] = useState<'relax' | 'box' | 'simulation' | 'guided' | 'mantra'>('relax');
+  const [mode, setMode] = useState<'relax' | 'box' | 'guided' | 'mantra'>('relax');
   const [timeLeft, setTimeLeft] = useState(300); // 5 minutes
   const [phase, setPhase] = useState<'Inhale' | 'Hold' | 'Exhale' | 'Rest'>('Inhale');
   const [isAudioOn, setIsAudioOn] = useState(true);
 
   // Speech helper
-  const speak = (text: string) => {
+  const speak = useCallback((text: string) => {
     if (!isAudioOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
@@ -26,7 +26,7 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
     } catch (e) {
       console.warn("Speech synthesis error:", e);
     }
-  };
+  }, [isAudioOn]);
 
   // Mute / Unmute handler
   const toggleAudio = () => {
@@ -37,7 +37,7 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
       }
     } else {
       setIsAudioOn(true);
-      speak("Voice guidance enabled.");
+
     }
   };
 
@@ -51,19 +51,25 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
     }
   };
 
+  const deadline = useRef(0);
   useEffect(() => {
-    let interval: any;
-    if (isActive && timeLeft > 0 && mode !== 'simulation') {
-      interval = setInterval(() => {
-        setTimeLeft(prev => prev - 1);
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [isActive, timeLeft, mode]);
+    if (!isActive || mode === 'mantra') return;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining === 0) setIsActive(false);
+    };
+    const timer = window.setInterval(tick, 250);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [isActive, mode]);
 
   useEffect(() => {
     let phaseInterval: any;
-    if (isActive && mode !== 'simulation') {
+    if (isActive && mode !== 'mantra') {
       const duration = 4; // 4 seconds per phase
       const phases = mode === 'relax' ? ['Inhale', 'Hold', 'Exhale'] : mode === 'guided' ? ['Inhale', 'Hold', 'Exhale'] : ['Inhale', 'Hold', 'Exhale', 'Rest'];
       
@@ -99,32 +105,11 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
         window.speechSynthesis.cancel();
       }
     }
-    return () => clearInterval(phaseInterval);
-  }, [isActive, mode, isAudioOn]);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  if (mode === 'simulation') {
-    return (
-      <div className="flex flex-col">
-        <header className="flex justify-between items-center py-4">
-          <button 
-            onClick={() => setMode('relax')}
-            className="w-10 h-10 flex items-center justify-center rounded-full bg-card/60 backdrop-blur-xl text-on-surface-variant"
-          >
-            <X size={20} />
-          </button>
-          <span className="font-bold text-lg">Simulation Mode</span>
-          <div className="w-10" />
-        </header>
-        <SimulationScreen onStart={() => setIsActive(true)} />
-      </div>
-    );
-  }
+    return () => {
+      clearInterval(phaseInterval);
+      window.speechSynthesis?.cancel();
+    };
+  }, [isActive, mode, speak]);
 
   if (mode === 'mantra') {
     return <MantraScreen onExit={() => setMode('relax')} />;
@@ -231,26 +216,13 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
             onClick={() => { setMode('mantra'); handleRestart(); }}
             className={cn(
               "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all bg-primary/5",
-              mode === 'mantra' ? "border-primary ring-2 ring-primary/20 bg-primary/15" : "hover:border-primary/40"
+              "hover:border-primary/40"
             )}
           >
             <span className="text-sm text-primary font-serif font-bold leading-none">ॐ</span>
             <div className="text-left">
               <p className="font-bold text-[10px] text-primary">Mantra</p>
               <p className="text-[7px] text-on-surface-variant uppercase font-bold">Sacred</p>
-            </div>
-          </Card>
-          <Card 
-            onClick={() => { setMode('simulation'); handleRestart(); }}
-            className={cn(
-              "p-2.5 flex flex-col items-start gap-1 cursor-pointer transition-all",
-              mode === 'simulation' ? "border-primary ring-2 ring-primary/20" : "opacity-60"
-            )}
-          >
-            <Brain size={16} className="text-tertiary" />
-            <div className="text-left">
-              <p className="font-bold text-[10px]">Twin</p>
-              <p className="text-[7px] text-on-surface-variant uppercase font-bold">Train</p>
             </div>
           </Card>
           <Card 
@@ -273,15 +245,16 @@ export const ReliefScreen = ({ onExit }: { onExit: () => void }) => {
             size="lg" 
             className="col-span-8 py-5 text-lg font-bold"
             onClick={() => {
-              const newActive = !isActive;
-              setIsActive(newActive);
-              if (newActive && isAudioOn) {
-                speak(mode === 'guided' ? "Session started. Listen to the guided voice." : "Session started.");
+              if (!isActive) {
+                const remaining = timeLeft || 300;
+                setTimeLeft(remaining);
+                deadline.current = Date.now() + remaining * 1000;
               }
+              setIsActive(!isActive);
             }}
           >
             {isActive ? <Pause size={22} fill="currentColor" className="mr-2" /> : <Play size={22} fill="currentColor" className="mr-2" />}
-            {isActive ? 'Pause Session' : 'Start Session'}
+            {isActive ? 'Pause Session' : timeLeft === 0 ? 'Start Another Session' : timeLeft < 300 ? 'Resume Session' : 'Start Session'}
           </Button>
 
           <Button 

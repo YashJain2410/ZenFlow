@@ -1,12 +1,14 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { SESSION_STATUSES, type SessionStatus } from '../../types/mantraSession';
 
 export interface IMantraSession extends Document {
-  userId: string; // From JWT
+  userId: string;
+  sessionId?: string;
   mantraId: string;
   customMantra?: string;
   duration: number; // Requested duration in seconds
   actualDuration: number; // Actual completed duration in seconds
-  status: 'completed' | 'interrupted' | 'abandoned';
+  status: SessionStatus;
   moodBefore?: string;
   moodAfter?: string;
   reflection?: string;
@@ -21,6 +23,7 @@ const mantraSessionSchema = new Schema<IMantraSession>({
     required: true, 
     index: true 
   },
+  sessionId: { type: String, maxlength: 128 },
   mantraId: { 
     type: String, 
     required: true 
@@ -43,7 +46,7 @@ const mantraSessionSchema = new Schema<IMantraSession>({
   },
   status: { 
     type: String, 
-    enum: ['completed', 'interrupted', 'abandoned'], 
+    enum: SESSION_STATUSES,
     required: true 
   },
   moodBefore: { 
@@ -70,8 +73,15 @@ const mantraSessionSchema = new Schema<IMantraSession>({
     type: Date 
   }
 }, {
-  timestamps: true // Automatically manages createdAt and updatedAt
+  timestamps: true,
+  optimisticConcurrency: true,
+  bufferCommands: false
 });
+
+mantraSessionSchema.index(
+  { userId: 1, sessionId: 1 },
+  { unique: true, partialFilterExpression: { sessionId: { $type: 'string' } } }
+);
 
 // Indexes for performance
 // Querying a user's recent sessions

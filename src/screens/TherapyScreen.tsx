@@ -1,82 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Card, Button } from '../components/UI';
-import { Edit3, CheckCircle2, Circle, ChevronRight, Sun, Moon, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAppContext } from '../context/AppContext';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 
 export const TherapyScreen = () => {
-  const { user, addDiaryEntry, deleteDiaryEntry, toggleExposureStep } = useAppContext();
-  const [steps, setSteps] = useState<any[]>([]);
-  const [entries, setEntries] = useState<any[]>([]);
+  const {
+    diaryEntries: entries, exposureSteps: steps, therapyLoadError,
+    addDiaryEntry, deleteDiaryEntry, toggleExposureStep,
+  } = useAppContext();
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-
-    const initialSteps = [
-      { id: '1', title: 'Visit a quiet cafe', completed: true, order: 1 },
-      { id: '2', title: 'Drive for 15 minutes', completed: true, order: 2 },
-      { id: '3', title: 'Sit in a crowded mall', completed: true, order: 3 },
-      { id: '4', title: 'Order food in person', completed: false, order: 4 },
-      { id: '5', title: 'Attend a small social gathering', completed: false, order: 5 },
-    ];
-    setSteps(initialSteps);
-
-    let unsubSteps: (() => void) | undefined;
-    let unsubEntries: (() => void) | undefined;
-
-    try {
-      const stepsQuery = query(collection(db, 'users', user.uid, 'exposureSteps'), orderBy('order', 'asc'));
-      unsubSteps = onSnapshot(stepsQuery, (snapshot) => {
-        if (!snapshot.empty) {
-          setSteps(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        }
-      }, (err) => {
-        console.warn("Steps snapshot error (using local state):", err.message);
-      });
-
-      const entriesQuery = query(collection(db, 'users', user.uid, 'diary'), orderBy('timestamp', 'desc'));
-      unsubEntries = onSnapshot(entriesQuery, (snapshot) => {
-        if (!snapshot.empty) {
-          setEntries(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        }
-      }, (err) => {
-        console.warn("Entries snapshot error (using local state):", err.message);
-      });
-    } catch (e) {
-      console.warn("Therapy query setup warning:", e);
-    }
-
-    return () => {
-      if (unsubSteps) unsubSteps();
-      if (unsubEntries) unsubEntries();
-    };
-  }, [user]);
+  const [error, setError] = useState('');
 
   const handleSaveEntry = async () => {
     if (!newContent.trim()) return;
     setIsSaving(true);
+    setError('');
     try {
-      await addDiaryEntry(newTitle || 'Untitled Entry', newContent);
+      await addDiaryEntry(newTitle.trim() || 'Untitled Entry', newContent.trim());
       setNewTitle('');
       setNewContent('');
-    } catch (error) {
-      console.error("Error saving entry:", error);
+    } catch {
+      setError('Could not save your entry. Please try again.');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDeleteEntry = async (id: string) => {
+    setError('');
     try {
       await deleteDiaryEntry(id);
-    } catch (error) {
-      console.error("Error deleting entry:", error);
+    } catch {
+      setError('Could not delete your entry. Please try again.');
     }
   };
 
@@ -90,6 +49,10 @@ export const TherapyScreen = () => {
         <p className="text-on-surface-variant text-lg">Every step forward is a victory. Today is for growth.</p>
       </header>
 
+      {(error || therapyLoadError) && (
+        <p role="alert" className="text-error">{error || 'Could not load some of your saved therapy activity.'}</p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
         <div className="md:col-span-7 space-y-6">
           <Card className="p-8">
@@ -97,14 +60,14 @@ export const TherapyScreen = () => {
             <div className="space-y-4">
               <input 
                 type="text"
-                value={newTitle}
+                value={newTitle} maxLength={200} aria-label="Entry title"
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="Entry Title (optional)"
                 className="w-full bg-surface-variant/30 border-none rounded-xl px-6 py-3 text-sm focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-on-surface-variant/40 text-on-surface font-bold"
               />
               <div className="relative">
                 <textarea 
-                  value={newContent}
+                  value={newContent} maxLength={5000} aria-label="Diary entry"
                   onChange={(e) => setNewContent(e.target.value)}
                   className="w-full bg-surface-variant/30 border-none rounded-2xl p-6 min-h-[160px] focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-on-surface-variant/40 resize-none text-on-surface"
                   placeholder="Describe how you feel right now..."
@@ -129,6 +92,7 @@ export const TherapyScreen = () => {
               {entries.map((entry) => (
                 <Card key={entry.id} className="p-6 border-l-4 border-primary group relative">
                   <button 
+                    aria-label="Delete entry"
                     onClick={() => handleDeleteEntry(entry.id)}
                     className="absolute top-4 right-4 p-2 text-on-surface-variant/40 hover:text-error transition-colors opacity-0 group-hover:opacity-100"
                   >
@@ -138,9 +102,7 @@ export const TherapyScreen = () => {
                     <div>
                       <h3 className="font-bold text-on-surface">{entry.title || entry.mood || 'Reflection'}</h3>
                       <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">
-                        {typeof entry.timestamp?.toDate === 'function' 
-                          ? entry.timestamp.toDate().toLocaleString() 
-                          : (typeof entry.timestamp === 'string' ? entry.timestamp : 'Just now')}
+                        {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : 'Just now'}
                       </span>
                     </div>
                     <Sparkles size={20} className="text-primary" />
@@ -178,9 +140,14 @@ export const TherapyScreen = () => {
               {steps.map((step) => (
                 <li 
                   key={step.id} 
-                  onClick={() => toggleExposureStep(step.id, !step.completed)}
-                  className="flex items-center gap-4 group cursor-pointer"
                 >
+                  <button type="button" aria-pressed={step.completed} className="flex items-center gap-4 text-left"
+                    onClick={() => {
+                      setError('');
+                      void toggleExposureStep(step.id, !step.completed)
+                        .catch(() => setError('Could not update this step. Please try again.'));
+                    }}
+                  >
                   <div className={cn(
                     "w-6 h-6 rounded-full flex items-center justify-center transition-all",
                     step.completed ? "bg-primary text-white shadow-md" : "border-2 border-primary/30 bg-card"
@@ -193,6 +160,7 @@ export const TherapyScreen = () => {
                   )}>
                     {step.title}
                   </span>
+                  </button>
                 </li>
               ))}
             </ul>

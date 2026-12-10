@@ -1,59 +1,37 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Card, Button } from '../components/UI';
 import { useTheme } from '../context/ThemeContext';
-import { Moon, Sun, Palette, Shield, Users, Mic, User, Bell, LogOut, ChevronRight, Edit2, X, Check, CheckCircle2, Phone, Sparkles, FileText, Lock } from 'lucide-react';
+import { Moon, Sun, Palette, Users, User, Bell, LogOut, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-import { useAppContext } from '../context/AppContext';
-import { logout, db } from '../lib/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { useAppContext, useZenFlowAuth } from '../context/AppContext';
+import { readContacts, readCrisisAudio, saveContacts, saveCrisisAudio } from '../services/crisisPreferences';
 
 export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
   const { theme, toggleTheme, primaryColor, setPrimaryColor } = useTheme();
-  const { user, userName, logoutUser } = useAppContext();
+  const { firebaseUser: user, logoutUser } = useZenFlowAuth();
+  const { accountId, userName, photoURL, updateProfile } = useAppContext();
 
   // Active Modals State
-  const [activeModal, setActiveModal] = useState<'profile' | 'sos' | 'voice' | 'personal' | 'notifications' | 'privacy' | 'terms' | null>(null);
+  const [activeModal, setActiveModal] = useState<'profile' | 'sos' | 'personal' | 'notifications' | 'privacy' | 'terms' | null>(null);
 
   // Profile Edit State
   const [editName, setEditName] = useState(userName || '');
-  const [editPhoto, setEditPhoto] = useState(user?.photoURL || '');
+  const [editPhoto, setEditPhoto] = useState(photoURL);
   const [savingProfile, setSavingProfile] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Guardian State
-  const [guardianEnabled, setGuardianEnabled] = useState(() => {
-    return typeof window !== 'undefined' && localStorage.getItem('zenflow_guardian') === 'true';
-  });
+  const [errorMsg, setErrorMsg] = useState('');
+  const [savedContacts, setSavedContacts] = useState(() => readContacts(accountId));
+  const [contacts, setContacts] = useState(savedContacts);
+  const [crisisAudio, setCrisisAudio] = useState(() => readCrisisAudio(accountId));
 
-  // SOS Contacts State
-  const [contacts, setContacts] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('zenflow_sos_contacts');
-      if (saved) {
-        try { return JSON.parse(saved); } catch (e) {}
-      }
-    }
-    return [
-      { name: 'Mom (Primary)', phone: '+1 (555) 019-2831' },
-      { name: 'Dr. Sarah (Therapist)', phone: '+1 (555) 014-9920' },
-      { name: 'Crisis Support Line', phone: '988' },
-    ];
-  });
-
-  // Voice Trigger Phrase
-  const [triggerPhrase, setTriggerPhrase] = useState(() => {
-    return typeof window !== 'undefined' ? (localStorage.getItem('zenflow_voice_phrase') || 'Help ZenFlow') : 'Help ZenFlow';
-  });
-
-  // Notifications State
-  const [notifs, setNotifs] = useState({
-    dailyBreathing: true,
-    stressAlerts: true,
-    exposureReminders: true,
-    crisisAudio: true,
-  });
+  useEffect(() => {
+    if (!successMsg) return;
+    const timer = window.setTimeout(() => setSuccessMsg(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [successMsg]);
 
   const themeColors = [
     { name: 'Sage', value: '#8DA891' },
@@ -63,54 +41,34 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
     { name: 'Amber', value: '#FFB26B' },
   ];
 
-  const handleToggleGuardian = () => {
-    const nextState = !guardianEnabled;
-    setGuardianEnabled(nextState);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('zenflow_guardian', nextState.toString());
-    }
-    setSuccessMsg(nextState ? 'Guardian Protection Enabled' : 'Guardian Protection Disabled');
-    setTimeout(() => setSuccessMsg(''), 3000);
-  };
-
   const handleSaveProfile = async () => {
-    if (!user) return;
+    const name = editName.trim();
+    if (!name) {
+      setErrorMsg('Enter a display name.');
+      return;
+    }
     setSavingProfile(true);
+    setErrorMsg('');
     try {
-      const userRef = doc(db, 'users', user.uid);
-      await updateDoc(userRef, {
-        userName: editName,
-      });
-      setSuccessMsg('Profile updated successfully!');
-      setTimeout(() => setSuccessMsg(''), 3000);
+      await updateProfile({ userName: name, photoURL: editPhoto });
+      setSuccessMsg('Profile updated.');
       setActiveModal(null);
-    } catch (e) {
-      console.warn("Firestore update error, updating local:", e);
-      setSuccessMsg('Profile updated locally!');
-      setTimeout(() => setSuccessMsg(''), 3000);
-      setActiveModal(null);
+    } catch {
+      setErrorMsg('Could not save your profile. Please try again.');
     } finally {
       setSavingProfile(false);
     }
   };
 
   const handleSaveContacts = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('zenflow_sos_contacts', JSON.stringify(contacts));
+    setErrorMsg('');
+    try {
+      setSavedContacts(saveContacts(accountId, contacts));
+      setSuccessMsg('SOS contacts saved.');
+      setActiveModal(null);
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Could not save your contacts.');
     }
-    setSuccessMsg('SOS Contacts updated!');
-    setTimeout(() => setSuccessMsg(''), 3000);
-    setActiveModal(null);
-  };
-
-  const handleSaveVoicePhrase = (phrase: string) => {
-    setTriggerPhrase(phrase);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('zenflow_voice_phrase', phrase);
-    }
-    setSuccessMsg('Voice trigger phrase saved!');
-    setTimeout(() => setSuccessMsg(''), 3000);
-    setActiveModal(null);
   };
 
   return (
@@ -123,6 +81,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
         </Button>
       </header>
 
+      {errorMsg && !activeModal && <p role="alert" className="text-error">{errorMsg}</p>}
       {successMsg && (
         <motion.div 
           initial={{ opacity: 0, y: -10 }}
@@ -140,7 +99,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
         <div className="relative group">
           <div className="w-24 h-24 rounded-full overflow-hidden soft-shadow ring-4 ring-primary/20 bg-surface-variant">
             <img 
-              src={editPhoto || user?.photoURL || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200"} 
+              src={photoURL || "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200"}
               alt="Avatar" 
               className="w-full h-full object-cover"
               referrerPolicy="no-referrer"
@@ -149,6 +108,8 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
           <button 
             onClick={() => {
               setEditName(userName);
+              setEditPhoto(photoURL);
+              setErrorMsg('');
               setActiveModal('profile');
             }}
             className="absolute bottom-0 right-0 bg-primary text-white p-2.5 rounded-full shadow-lg border-4 border-card hover:scale-110 transition-transform cursor-pointer"
@@ -158,10 +119,12 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
           </button>
         </div>
         <h1 className="mt-4 text-2xl font-bold tracking-tight text-on-surface">{userName}</h1>
-        <p className="text-on-surface-variant font-medium text-sm">{user?.email || 'Logged in User'}</p>
+        <p className="text-on-surface-variant font-medium text-sm">{user?.email || 'Local demo'}</p>
         <button 
           onClick={() => {
             setEditName(userName);
+              setEditPhoto(photoURL);
+              setErrorMsg('');
             setActiveModal('profile');
           }}
           className="mt-3 text-xs font-bold text-primary bg-primary/10 px-4 py-1.5 rounded-full hover:bg-primary/20 transition-all"
@@ -233,45 +196,9 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
       <section className="space-y-4">
         <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-on-surface-variant/60 ml-4">Safety & Voice</h2>
         
-        {/* Guardian Card */}
-        <div className={cn(
-          "relative overflow-hidden rounded-[2rem] p-8 soft-shadow transition-all border",
-          guardianEnabled 
-            ? "bg-gradient-to-br from-primary to-secondary text-white border-primary" 
-            : "bg-on-surface text-white border-transparent"
-        )}>
-          <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl -mr-16 -mt-16 rounded-full"></div>
-          <div className="relative z-10 flex flex-col gap-6">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Shield size={20} className={guardianEnabled ? "text-white" : "text-primary"} />
-                <span className="text-[10px] font-bold uppercase tracking-widest bg-white/20 px-3 py-1 rounded-full">
-                  {guardianEnabled ? 'Guardian Active' : 'Guardian Standby'}
-                </span>
-              </div>
-              <h3 className="text-xl font-bold">Shadow Hero Guardian</h3>
-              <p className="text-sm text-white/80 italic leading-relaxed mt-1">
-                "Monitors heart rate spikes & voice triggers 24/7."
-              </p>
-            </div>
-            <Button 
-              onClick={handleToggleGuardian}
-              className={cn(
-                "w-full py-4 text-sm font-bold shadow-lg transition-all",
-                guardianEnabled 
-                  ? "bg-white text-primary hover:bg-white/90" 
-                  : "bg-primary text-white hover:bg-primary/90"
-              )}
-            >
-              <Shield size={18} fill="currentColor" />
-              {guardianEnabled ? 'Disable Guardian' : 'Enable Guardian'}
-            </Button>
-          </div>
-        </div>
-
         <Card className="p-2 space-y-1">
           <div 
-            onClick={() => setActiveModal('sos')}
+            onClick={() => { setErrorMsg(''); setContacts(savedContacts); setActiveModal('sos'); }}
             className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer"
           >
             <div className="flex items-center gap-4">
@@ -280,27 +207,12 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
               </div>
               <div>
                 <p className="font-bold text-sm">SOS Contacts</p>
-                <p className="text-[10px] text-on-surface-variant uppercase font-bold">{contacts.length} emergency contacts linked</p>
+                <p className="text-[10px] text-on-surface-variant uppercase font-bold">{savedContacts.length} saved on this device</p>
               </div>
             </div>
             <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
           </div>
 
-          <div 
-            onClick={() => setActiveModal('voice')}
-            className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center text-secondary">
-                <Mic size={20} />
-              </div>
-              <div>
-                <p className="font-bold text-sm">Voice Trigger</p>
-                <p className="text-[10px] text-on-surface-variant uppercase font-bold">Phrase: "{triggerPhrase}"</p>
-              </div>
-            </div>
-            <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
-          </div>
         </Card>
       </section>
 
@@ -316,7 +228,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
               <div className="w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant">
                 <User size={20} />
               </div>
-              <p className="font-bold text-sm">Personal Info & Security</p>
+              <p className="font-bold text-sm">Account details</p>
             </div>
             <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
           </div>
@@ -329,7 +241,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
               <div className="w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant">
                 <Bell size={20} />
               </div>
-              <p className="font-bold text-sm">Notifications & Reminders</p>
+              <p className="font-bold text-sm">Crisis audio</p>
             </div>
             <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
           </div>
@@ -337,8 +249,11 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
           <div 
             className="flex items-center justify-between p-4 hover:bg-error/5 transition-colors rounded-2xl group cursor-pointer"
             onClick={async () => {
-              await logoutUser();
-              onBack();
+              try {
+                await logoutUser();
+              } catch {
+                setErrorMsg('Could not sign out. Please try again.');
+              }
             }}
           >
             <div className="flex items-center gap-4">
@@ -353,7 +268,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
       </section>
 
       <footer className="text-center py-10 space-y-4">
-        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">ZenFlow Version 4.2.0 (Build 992)</p>
+        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">ZenFlow</p>
         <div className="flex justify-center gap-6 text-[10px] font-bold text-on-surface-variant/60 uppercase tracking-widest">
           <button onClick={() => setActiveModal('privacy')} className="hover:text-primary transition-colors cursor-pointer">Privacy Policy</button>
           <button onClick={() => setActiveModal('terms')} className="hover:text-primary transition-colors cursor-pointer">Terms of Service</button>
@@ -374,20 +289,20 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
                 <h3 className="font-bold text-lg text-on-surface capitalize">
                   {activeModal === 'profile' && 'Edit Profile'}
                   {activeModal === 'sos' && 'Emergency Contacts'}
-                  {activeModal === 'voice' && 'Custom Voice Trigger'}
                   {activeModal === 'personal' && 'Personal Info'}
-                  {activeModal === 'notifications' && 'Notification Settings'}
+                  {activeModal === 'notifications' && 'Crisis audio'}
                   {activeModal === 'privacy' && 'Privacy Policy'}
                   {activeModal === 'terms' && 'Terms of Service'}
                 </h3>
                 <button 
-                  onClick={() => setActiveModal(null)}
+                  onClick={() => { setErrorMsg(''); setActiveModal(null); }}
                   className="p-2 text-on-surface-variant hover:text-on-surface"
                 >
                   <X size={20} />
                 </button>
               </div>
 
+              {errorMsg && <p role="alert" className="mb-3 text-sm text-error">{errorMsg}</p>}
               {/* Profile Modal */}
               {activeModal === 'profile' && (
                 <div className="space-y-4">
@@ -395,7 +310,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
                     <label className="block text-xs font-bold text-on-surface-variant uppercase mb-2">Display Name</label>
                     <input 
                       type="text"
-                      value={editName}
+                      value={editName} maxLength={80}
                       onChange={(e) => setEditName(e.target.value)}
                       className="w-full bg-surface-variant/40 border border-outline-variant/20 rounded-xl px-4 py-3 text-sm font-bold text-on-surface"
                       placeholder="Your Name"
@@ -433,44 +348,30 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
                 </div>
               )}
 
-              {/* SOS Contacts Modal */}
               {activeModal === 'sos' && (
                 <div className="space-y-4">
-                  <p className="text-xs text-on-surface-variant">These contacts will receive immediate SOS alerts when Crisis Mode or Voice Trigger is activated.</p>
-                  <div className="space-y-3">
-                    {contacts.map((c, i) => (
-                      <div key={i} className="p-3 bg-surface-variant/30 rounded-2xl flex items-center justify-between border border-outline-variant/10">
-                        <div>
-                          <p className="font-bold text-sm text-on-surface">{c.name}</p>
-                          <p className="text-xs text-on-surface-variant">{c.phone}</p>
-                        </div>
-                        <Phone size={18} className="text-primary" />
-                      </div>
-                    ))}
-                  </div>
-                  <Button onClick={handleSaveContacts} className="w-full py-4 font-bold text-sm">
-                    Save Contacts Config
+                  <p className="text-sm text-on-surface-variant">Crisis Mode can open your phone dialer to call these contacts.</p>
+                  {contacts.map((contact, index) => (
+                    <div key={index} className="space-y-2 rounded-xl bg-surface-variant/30 p-3">
+                      <input aria-label={`Name for contact ${index + 1}`} placeholder="Name" maxLength={80}
+                        className="w-full rounded-lg bg-card p-2"
+                        value={contact.name} onChange={event => {
+                          setContacts(contacts.map((item, i) => i === index ? { ...item, name: event.target.value } : item));
+                        }}
+                      />
+                      <input aria-label={`Phone for contact ${index + 1}`} placeholder="Phone number" type="tel" maxLength={30}
+                        className="w-full rounded-lg bg-card p-2"
+                        value={contact.phone} onChange={event => {
+                          setContacts(contacts.map((item, i) => i === index ? { ...item, phone: event.target.value } : item));
+                        }}
+                      />
+                      <button type="button" className="text-sm text-error" onClick={() => setContacts(contacts.filter((_, i) => i !== index))}>Remove contact</button>
+                    </div>
+                  ))}
+                  <Button variant="ghost" onClick={() => setContacts([...contacts, { name: '', phone: '' }])}>
+                    Add contact
                   </Button>
-                </div>
-              )}
-
-              {/* Voice Trigger Modal */}
-              {activeModal === 'voice' && (
-                <div className="space-y-4">
-                  <p className="text-xs text-on-surface-variant">Saying your phrase out loud will automatically trigger Crisis Mode, even if the screen is locked.</p>
-                  <div>
-                    <label className="block text-xs font-bold text-on-surface-variant uppercase mb-2">Voice Trigger Phrase</label>
-                    <input 
-                      type="text"
-                      value={triggerPhrase}
-                      onChange={(e) => setTriggerPhrase(e.target.value)}
-                      className="w-full bg-surface-variant/40 border border-outline-variant/20 rounded-xl px-4 py-3 text-sm font-bold text-on-surface"
-                      placeholder="e.g. Help ZenFlow"
-                    />
-                  </div>
-                  <Button onClick={() => handleSaveVoicePhrase(triggerPhrase)} className="w-full py-4 font-bold text-sm bg-secondary text-white hover:bg-secondary/90">
-                    Save Phrase
-                  </Button>
+                  <Button onClick={handleSaveContacts} className="w-full py-4 font-bold text-sm">Save contacts</Button>
                 </div>
               )}
 
@@ -486,47 +387,32 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
                     <p className="font-mono text-xs text-on-surface">{user?.uid || 'guest-session-id'}</p>
                   </div>
                   <div className="p-4 bg-surface-variant/30 rounded-2xl space-y-2">
-                    <p className="text-xs text-on-surface-variant uppercase font-bold">Encryption Status</p>
+                    <p className="text-xs text-on-surface-variant uppercase font-bold">Account access</p>
                     <p className="text-xs font-bold text-primary flex items-center gap-2">
-                      <Lock size={14} /> End-To-End Encrypted Sanctuary
+                      <Lock size={14} /> Saved data is accessible to your signed-in account
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Notifications Modal */}
               {activeModal === 'notifications' && (
-                <div className="space-y-4">
-                  {[
-                    { key: 'dailyBreathing', label: 'Daily Morning Reflection', sub: '8:00 AM mindfulness prompt' },
-                    { key: 'stressAlerts', label: 'Cortisol Peak Alerts', sub: 'Alert when stress patterns rise' },
-                    { key: 'exposureReminders', label: 'Exposure Step Progress', sub: 'Weekly CBT goals check-in' },
-                    { key: 'crisisAudio', label: 'Voice Guidance Cues', sub: 'Spoken instructions in Crisis mode' },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between p-3 bg-surface-variant/30 rounded-2xl">
-                      <div>
-                        <p className="font-bold text-sm text-on-surface">{item.label}</p>
-                        <p className="text-[10px] text-on-surface-variant">{item.sub}</p>
-                      </div>
-                      <input 
-                        type="checkbox" 
-                        checked={(notifs as any)[item.key]}
-                        onChange={() => setNotifs(prev => ({ ...prev, [item.key]: !(prev as any)[item.key] }))}
-                        className="w-5 h-5 accent-primary cursor-pointer"
-                      />
-                    </div>
-                  ))}
-                  <Button onClick={() => setActiveModal(null)} className="w-full py-4 font-bold text-sm">
-                    Save Notification Preferences
-                  </Button>
-                </div>
+                <label className="flex items-center justify-between gap-4">
+                  <span>Enable spoken instructions when opening Crisis Mode</span>
+                  <input type="checkbox" checked={crisisAudio} onChange={event => {
+                    try {
+                      saveCrisisAudio(accountId, event.target.checked);
+                      setCrisisAudio(event.target.checked);
+                    } catch {
+                      setErrorMsg('Could not save the audio setting.');
+                    }
+                  }} />
+                </label>
               )}
 
-              {/* Privacy Policy Modal */}
               {activeModal === 'privacy' && (
                 <div className="space-y-4 text-xs text-on-surface-variant leading-relaxed">
-                  <p><strong className="text-on-surface">ZenFlow AI Privacy Commitment:</strong> Your privacy is essential. All diary logs, vitals, and exposure step data are stored with local-first encryption and restricted Firestore security rules.</p>
-                  <p>We never sell your health metrics or panic journal entries to third parties. Your data is purely used to synthesize real-time calm scores and panic relief guidance.</p>
+                  <p><strong className="text-on-surface">ZenFlow AI Privacy Commitment:</strong> Demo activity and device preferences are saved in this browser. Signed-in diary and exposure activity are stored in Firebase. Mantra history is saved on this device and can sync to the server.</p>
+                  <p>Messages sent to ZenBot and mantra details requested for AI guidance may be processed by Google Gemini.</p>
                 </div>
               )}
 
@@ -534,7 +420,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
               {activeModal === 'terms' && (
                 <div className="space-y-4 text-xs text-on-surface-variant leading-relaxed">
                   <p><strong className="text-on-surface">ZenFlow Terms of Service:</strong> ZenFlow is designed to support mindfulness, guided breathing, and CBT exposure tracking. It is not a substitute for emergency medical care or clinical psychiatry.</p>
-                  <p>If you are experiencing a severe medical emergency, please use the SOS Call feature or dial 988 / 911 immediately.</p>
+                  <p>In an emergency, call your local emergency services.</p>
                 </div>
               )}
             </motion.div>

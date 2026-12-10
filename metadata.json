@@ -1,6 +1,6 @@
 {
   "name": "Remix ZenFlow",
-  "description": "A 360° Panic Support System and mental wellness companion providing immediate relief, prediction, and recovery tools.",
+  "description": "Guided breathing, grounding, journaling, and mantra practice.",
   "requestFramePermissions": [
     "camera"
   ],

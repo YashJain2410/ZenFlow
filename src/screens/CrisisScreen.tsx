@@ -1,76 +1,27 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Button, Card } from '../components/UI';
-import { 
-  X, 
-  Heart, 
-  Phone, 
-  MessageCircle, 
-  AlertCircle, 
-  Volume2, 
-  VolumeX, 
-  Timer,
-  ChevronRight,
-  ShieldCheck,
-  ZapOff,
-  Eye,
-  Hand,
-  Ear,
-  Leaf
-} from 'lucide-react';
+import { Button } from '../components/UI';
+import { X, Phone, Volume2, VolumeX, Hand, Eye, Ear, Leaf, ZapOff, ShieldCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAppContext } from '../context/AppContext';
+import { dialablePhone, readContacts, readCrisisAudio } from '../services/crisisPreferences';
 
 type PanicPhase = 'distress' | 'breathing' | 'grounding' | 'recovery';
+const timings = { In: 4000, Hold: 7000, Out: 8000 };
 
 export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
-  const { userName } = useAppContext();
+  const { accountId } = useAppContext();
   const [phase, setPhase] = useState<PanicPhase>('distress');
-  const [bpm, setBpm] = useState(135);
-  const [isAudioOn, setIsAudioOn] = useState(true);
+  const [isAudioOn, setIsAudioOn] = useState(() => readCrisisAudio(accountId));
   const [breathingPhase, setBreathingPhase] = useState<'In' | 'Hold' | 'Out'>('In');
-  const [timerSeconds, setTimerSeconds] = useState(300); // 5 min countdown
+  const [timerSeconds, setTimerSeconds] = useState(300);
   const [groundingStep, setGroundingStep] = useState(0);
-  const [showHeartSensor, setShowHeartSensor] = useState(false);
-  const [fingerDetectionProgress, setFingerDetectionProgress] = useState(0);
-  const [isAlertingContacts, setIsAlertingContacts] = useState(false);
-  const [didAlertSucceed, setDidAlertSucceed] = useState(false);
-
-  // Audio References
-  const ttsTimeoutRef = useRef<any>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    // Rain background sound
-    audioRef.current = new Audio('https://assets.mixkit.co/sfx/preview/mixkit-rain-drops-splashing-on-a-surface-2435.mp3');
-    audioRef.current.loop = true;
-    if (isAudioOn) {
-      audioRef.current.play().catch(() => {});
-    }
-    return () => {
-      audioRef.current?.pause();
-    };
-  }, [isAudioOn]);
-
-  const handleSOSAlert = () => {
-    setIsAlertingContacts(true);
-    // Simulate sending location + SOS to contacts
-    setTimeout(() => {
-      setIsAlertingContacts(false);
-      setDidAlertSucceed(true);
-      speak("Emergency contacts have been notified of your location.");
-    }, 2000);
-  };
-
-  // 4-7-8 Timing (adjusted for better ease)
-  const timings = {
-    'In': 4000,
-    'Hold': 7000,
-    'Out': 8000
-  };
+  const [showContacts, setShowContacts] = useState(false);
+  const [contacts] = useState(() => readContacts(accountId));
+  const ttsTimeoutRef = useRef<number>(undefined);
 
   const speak = useCallback((text: string) => {
-    if (!isAudioOn) return;
+    if (!isAudioOn || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 0.8;
@@ -85,15 +36,15 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
         setBreathingPhase('In');
         speak('Breathe in');
         
-        ttsTimeoutRef.current = setTimeout(() => {
+        ttsTimeoutRef.current = window.setTimeout(() => {
           setBreathingPhase('Hold');
           speak('Hold it');
           
-          ttsTimeoutRef.current = setTimeout(() => {
+          ttsTimeoutRef.current = window.setTimeout(() => {
             setBreathingPhase('Out');
             speak('Breathe out slowly');
             
-            ttsTimeoutRef.current = setTimeout(loop, timings['Out']);
+            ttsTimeoutRef.current = window.setTimeout(loop, timings['Out']);
           }, timings['Hold']);
         }, timings['In']);
       };
@@ -101,29 +52,19 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
       loop();
       return () => {
         clearTimeout(ttsTimeoutRef.current);
-        window.speechSynthesis.cancel();
+        window.speechSynthesis?.cancel();
       };
     }
   }, [phase, speak]);
 
-  // BPM Reduction Logic
   useEffect(() => {
-    const interval = setInterval(() => {
-      setBpm(prev => {
-        const target = phase === 'recovery' ? 70 : phase === 'grounding' ? 85 : 100;
-        if (prev > target) return prev - 1;
-        return prev + (Math.random() > 0.5 ? 1 : -1);
-      });
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [phase]);
-
-  // Timer Countdown
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTimerSeconds(prev => (prev > 0 ? prev - 1 : 0));
+    const end = Date.now() + 300_000;
+    const interval = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setTimerSeconds(remaining);
+      if (remaining === 0) window.clearInterval(interval);
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, []);
 
   const formatTime = (s: number) => {
@@ -137,7 +78,7 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
       case 'distress': return "Focus only on the circle.";
       case 'breathing': return "You are doing great. Keep breathing.";
       case 'grounding': return "Let's find 5 things you can see.";
-      case 'recovery': return "The peak has passed. You are safe.";
+      case 'recovery': return "Take your time and notice how you feel.";
       default: return "";
     }
   };
@@ -155,7 +96,7 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-slate-950 flex flex-col items-center justify-between p-6 overflow-hidden safe-area-inset"
+      className="fixed inset-0 z-[100] bg-slate-950 flex flex-col items-center justify-between p-6 overflow-y-auto safe-area-inset"
     >
       {/* Background Calm Patterns */}
       <div className="absolute inset-0 z-0 opacity-20 pointer-events-none">
@@ -170,12 +111,14 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
         </div>
         <div className="flex gap-2">
           <button 
+            aria-label={isAudioOn ? "Mute voice guidance" : "Enable voice guidance"}
             onClick={() => setIsAudioOn(!isAudioOn)}
             className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60"
           >
             {isAudioOn ? <Volume2 size={20} /> : <VolumeX size={20} />}
           </button>
           <button 
+            aria-label="Exit crisis mode"
             onClick={onExit}
             className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60"
           >
@@ -184,16 +127,13 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
         </div>
       </header>
 
-      <main className="flex-1 w-full flex flex-col items-center justify-center relative z-10 space-y-12">
+      <main className="flex-1 w-full flex flex-col items-center justify-center relative z-10 py-8 space-y-6">
         
         {/* Progress Timeline (Hope Engine) */}
         <div className="w-full max-w-xs space-y-4">
           <div className="flex justify-between items-end">
             <div className="text-left">
-              <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-1">Status</p>
-              <h2 className="text-lg font-bold text-white leading-tight">
-                {timerSeconds > 180 ? "Peak intensity" : timerSeconds > 60 ? "Calming down" : "Recovery"}
-              </h2>
+              <h2 className="text-lg font-bold text-white leading-tight">Guided calming session</h2>
             </div>
             <div className="text-right">
               <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-1">Time Left</p>
@@ -210,7 +150,7 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
         </div>
 
         {/* Adaptive Content Area */}
-        <div className="relative flex flex-col items-center justify-center w-full min-h-[400px]">
+        <div className="relative flex flex-col items-center justify-center w-full min-h-[260px]">
           
           <AnimatePresence mode="wait">
             {phase === 'distress' || phase === 'breathing' ? (
@@ -307,7 +247,7 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
                 </div>
                 <div className="space-y-2">
                   <h2 className="text-5xl font-black text-white">You Made It.</h2>
-                  <p className="text-white/60 text-lg">Your body is calm. Your mind is safe.</p>
+                  <p className="text-white/60 text-lg">Take your time. You can continue grounding if that helps.</p>
                 </div>
                 <Button size="lg" className="px-12 py-6 text-xl rounded-full" onClick={onExit}>
                   Complete Session
@@ -317,21 +257,6 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
           </AnimatePresence>
         </div>
 
-        {/* Live Vitals Display */}
-        <div 
-          className="flex flex-col items-center gap-4 cursor-pointer group"
-          onClick={() => setShowHeartSensor(true)}
-        >
-          <div className="flex items-center gap-3 px-6 py-3 bg-white/5 rounded-full border border-white/10 hover:bg-white/10 transition-colors">
-            <Heart size={20} className={cn("text-error fill-error", bpm > 110 ? "animate-[ping_0.8s_linear_infinite]" : "animate-pulse")} />
-            <span className="text-2xl font-black text-white font-mono tabular-nums leading-none">
-              {bpm} <span className="text-[10px] font-bold opacity-30 uppercase tracking-widest ml-1">BPM</span>
-            </span>
-          </div>
-          <p className="text-[10px] font-bold text-white/30 uppercase tracking-[0.2em] group-hover:text-primary transition-colors">
-            Tap to check vitals
-          </p>
-        </div>
       </main>
 
       <footer className="w-full max-w-md relative z-10 pb-12 flex flex-col gap-6">
@@ -355,21 +280,19 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
         <div className="grid grid-cols-2 gap-4">
           {phase === 'distress' || phase === 'breathing' ? (
             <>
-              <Button 
-                variant={didAlertSucceed ? "secondary" : "danger"}
-                className={cn("py-6 rounded-3xl flex flex-col items-center gap-1 shadow-2xl transition-all", didAlertSucceed && "bg-primary/20 text-primary border-primary/20")}
-                onClick={handleSOSAlert}
-                disabled={isAlertingContacts || didAlertSucceed}
+              <Button
+                variant="danger"
+                className="py-6 rounded-3xl flex flex-col items-center gap-1"
+                aria-expanded={showContacts}
+                onClick={() => setShowContacts(!showContacts)}
               >
-                {isAlertingContacts ? <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1 }}><AlertCircle size={24} /></motion.div> : didAlertSucceed ? <ShieldCheck size={24} /> : <MessageCircle size={24} />}
-                <span className="text-[10px] font-black uppercase tracking-tight">
-                  {isAlertingContacts ? 'Notifying...' : didAlertSucceed ? 'Contacts Alerted' : 'Notify Contacts'}
-                </span>
+                <Phone size={24} />
+                <span className="text-[10px] font-black uppercase tracking-tight">Call for support</span>
               </Button>
               <Button 
                 variant="secondary" 
                 className="py-6 rounded-3xl flex flex-col items-center gap-1 bg-white/10 hover:bg-white/20 border-white/5 text-white"
-                onClick={() => setPhase('grounding')}
+                onClick={() => { setGroundingStep(0); setPhase('grounding'); }}
               >
                 <Hand size={24} />
                 <span className="text-[10px] font-black uppercase tracking-tight">Grounding</span>
@@ -394,84 +317,20 @@ export const CrisisScreen = ({ onExit }: { onExit: () => void }) => {
             </>
           ) : null}
         </div>
-      </footer>
-
-      {/* Heart Rate Sensor Modal */}
-      <AnimatePresence>
-        {showHeartSensor && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] bg-slate-950 flex flex-col items-center justify-center p-8"
-          >
-            <div className="text-center space-y-4 mb-12">
-              <h3 className="text-3xl font-black text-white uppercase tracking-tight">Physiological Check</h3>
-              <p className="text-white/40 max-w-xs mx-auto">Place your finger over the camera or heart icon to measure stabilization.</p>
-            </div>
-
-            <div className="relative w-64 h-64 flex items-center justify-center">
-              <motion.div 
-                className="absolute inset-0 rounded-full border-4 border-primary/20"
-                animate={{ scale: [1, 1.1, 1] }}
-                transition={{ duration: 2, repeat: Infinity }}
-              />
-              <button 
-                className="w-48 h-48 rounded-full bg-error/10 border-4 border-error/30 flex items-center justify-center flex-col gap-2 relative overflow-hidden"
-                onMouseDown={() => {
-                  const timer = setInterval(() => {
-                    setFingerDetectionProgress(p => {
-                      if (p >= 100) {
-                        clearInterval(timer);
-                        setTimeout(() => setShowHeartSensor(false), 800);
-                        return 100;
-                      }
-                      return p + 2;
-                    });
-                  }, 50);
-                }}
-                onMouseUp={() => setFingerDetectionProgress(0)}
-                onTouchStart={() => {
-                   const timer = setInterval(() => {
-                    setFingerDetectionProgress(p => {
-                      if (p >= 100) {
-                        clearInterval(timer);
-                        setTimeout(() => setShowHeartSensor(false), 800);
-                        return 100;
-                      }
-                      return p + 2;
-                    });
-                  }, 50);
-                }}
-                onTouchEnd={() => setFingerDetectionProgress(0)}
-              >
-                <Heart size={64} className={cn("text-error fill-error", fingerDetectionProgress > 0 && "animate-pulse")} />
-                <span className="text-[10px] font-black text-error uppercase tracking-widest">Hold to Detect</span>
-                
-                <div className="absolute bottom-0 left-0 h-2 bg-error" style={{ width: `${fingerDetectionProgress}%` }}></div>
-              </button>
-            </div>
-
-            <div className="mt-12 text-center h-12">
-              <AnimatePresence>
-                {fingerDetectionProgress > 0 && (
-                  <motion.p 
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-primary font-bold tracking-widest uppercase text-xs"
-                  >
-                    Syncing with biological feedback...
-                  </motion.p>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <Button variant="ghost" className="mt-8 text-white/40" onClick={() => setShowHeartSensor(false)}>
-              Cancel
-            </Button>
-          </motion.div>
+        {showContacts && (
+          <section aria-label="Support options" className="space-y-3 rounded-2xl border border-white/20 p-4 text-white">
+            <p className="text-sm">If you are in immediate danger, call your local emergency services.</p>
+            {contacts.length === 0 && (
+              <p className="text-sm text-white/75">You can add trusted contacts in Settings.</p>
+            )}
+            {contacts.map(contact => (
+              <a key={contact.phone + contact.name} href={`tel:${dialablePhone(contact.phone)}`} className="flex items-center gap-2 rounded-lg bg-white/10 px-4 py-3">
+                <Phone size={16} /> Call {contact.name}
+              </a>
+            ))}
+          </section>
         )}
-      </AnimatePresence>
+      </footer>
     </motion.div>
   );
 };

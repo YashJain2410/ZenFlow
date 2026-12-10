@@ -14,15 +14,14 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('zenflow-theme');
-      return (saved as Theme) || 'light';
+      try { return localStorage.getItem('zenflow-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
     }
     return 'light';
   });
 
   const [primaryColor, setPrimaryColorState] = useState(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('zenflow-primary-color') || '#8DA891';
+      try { return localStorage.getItem('zenflow-primary-color') || '#8DA891'; } catch { return '#8DA891'; }
     }
     return '#8DA891';
   });
@@ -31,13 +30,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
-    localStorage.setItem('zenflow-theme', theme);
+    try { localStorage.setItem('zenflow-theme', theme); } catch { /* Apply the theme for this tab. */ }
   }, [theme]);
 
   useEffect(() => {
     const root = window.document.documentElement;
     root.style.setProperty('--primary', primaryColor);
-    localStorage.setItem('zenflow-primary-color', primaryColor);
+    try { localStorage.setItem('zenflow-primary-color', primaryColor); } catch { /* Apply the color for this tab. */ }
   }, [primaryColor]);
 
   const toggleTheme = () => {

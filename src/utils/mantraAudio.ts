@@ -1,7 +1,4 @@
-/**
- * Web Audio API synthesizer for peaceful mantra chimes, singing bowls, and ambient drone.
- * 100% offline, zero latency, and zero dependency on external audio assets.
- */
+import type { AmbientTrackId } from '../types/mantraSession';
 
 let audioCtx: AudioContext | null = null;
 
@@ -19,156 +16,89 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-/**
- * Ambient drone node references for smooth fade-in/fade-out/pause
- */
-interface DroneEngine {
-  oscillators: OscillatorNode[];
-  gainNodes: GainNode[];
-  masterGain: GainNode;
-  filter: BiquadFilterNode;
-  lfo: OscillatorNode;
-  isPlaying: boolean;
+type Sound = Exclude<AmbientTrackId, 'silent'>;
+
+interface AmbientSound {
+  sources: AudioScheduledSourceNode[];
+  nodes: AudioNode[];
+  gain: GainNode;
 }
 
-let activeDrone: DroneEngine | null = null;
+let ambient: AmbientSound | undefined;
 
-/**
- * Starts a warm, peaceful 432 Hz grounding ambient harmonic drone.
- * Emulates the gentle, continuous hum of Tibetan bronze bowls and tanpura.
- */
-export function startAmbientDrone(volume = 0.25): void {
+const textures = {
+  rain: { tone: 1600, driftHz: 0.4 },
+  river: { tone: 630, driftHz: 0.24 },
+  forest: { tone: 350, driftHz: 0.13 },
+};
+
+function addDrone(ctx: AudioContext, filter: BiquadFilterNode, sound: AmbientSound) {
+  filter.frequency.value = 450;
+  for (const [index, volume] of [0.4, 0.35, 0.15, 0.08].entries()) {
+    const tone = ctx.createOscillator();
+    const level = ctx.createGain();
+    tone.frequency.value = 216 * (index + 1);
+    tone.detune.value = (index % 2 ? -1 : 1) * (index + 1) * 2;
+    level.gain.value = volume;
+    tone.connect(level).connect(filter);
+    sound.sources.push(tone);
+    sound.nodes.push(level);
+  }
+}
+
+function addTexture(ctx: AudioContext, filter: BiquadFilterNode, sound: AmbientSound, track: keyof typeof textures) {
+  const { tone, driftHz } = textures[track];
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+  noise.connect(filter);
+  filter.frequency.value = tone;
+
+  const drift = ctx.createOscillator();
+  const depth = ctx.createGain();
+  drift.frequency.value = driftHz;
+  depth.gain.value = tone * 0.25;
+  drift.connect(depth).connect(filter.frequency);
+  sound.sources.push(noise, drift);
+  sound.nodes.push(depth);
+}
+
+export function startAmbientSound(track: Sound, volume: number) {
+  stopAmbientSound();
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  // Stop any existing drone safely first
-  stopAmbientDrone();
+  const gain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  gain.gain.value = 0;
+  filter.type = 'lowpass';
+  filter.connect(gain).connect(ctx.destination);
+  const sound: AmbientSound = { sources: [], nodes: [gain, filter], gain };
 
-  try {
-    const now = ctx.currentTime;
-    const baseFreq = 216; // A3 sub-harmonic (432 / 2) for deep, non-harsh foundation
-
-    // Fundamental + harmonics: 216Hz, 432Hz (fundamental), 648Hz (fifth harmonic)
-    const freqs = [baseFreq, baseFreq * 2, baseFreq * 3, baseFreq * 4];
-    const gains = [0.4, 0.35, 0.15, 0.08];
-
-    const oscillators: OscillatorNode[] = [];
-    const gainNodes: GainNode[] = [];
-
-    const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.exponentialRampToValueAtTime(Math.max(0.01, volume * 0.3), now + 2.0); // Gentle 2-second swell
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(450, now);
-    filter.Q.setValueAtTime(1.5, now);
-
-    // Ultra-slow breathing LFO on the filter cutoff (0.1 Hz ~ 10s period)
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.setValueAtTime(0.1, now);
-    lfoGain.gain.setValueAtTime(120, now);
-    lfo.connect(filter.frequency);
-    lfo.start(now);
-
-    filter.connect(masterGain);
-    masterGain.connect(ctx.destination);
-
-    freqs.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      // Add microscopic detuning for rich natural chorus
-      const detuneCents = (idx % 2 === 0 ? 1 : -1) * (idx + 1) * 2;
-      osc.frequency.setValueAtTime(freq, now);
-      osc.detune.setValueAtTime(detuneCents, now);
-
-      gain.gain.setValueAtTime(gains[idx] || 0.1, now);
-
-      osc.connect(gain);
-      gain.connect(filter);
-      osc.start(now);
-
-      oscillators.push(osc);
-      gainNodes.push(gain);
-    });
-
-    activeDrone = {
-      oscillators,
-      gainNodes,
-      masterGain,
-      filter,
-      lfo,
-      isPlaying: true,
-    };
-  } catch (err) {
-    console.warn('Could not start ambient drone:', err);
-  }
+  if (track === 'synthetic_drone') addDrone(ctx, filter, sound);
+  else addTexture(ctx, filter, sound, track);
+  sound.sources.forEach(source => source.start());
+  ambient = sound;
+  setAmbientVolume(volume);
 }
 
-/**
- * Temporarily pause the drone (fade gain to near 0)
- */
-export function pauseAmbientDrone(): void {
-  if (!activeDrone || !audioCtx) return;
-  try {
-    const now = audioCtx.currentTime;
-    activeDrone.masterGain.gain.cancelScheduledValues(now);
-    activeDrone.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
-    activeDrone.isPlaying = false;
-  } catch (e) {
-    // ignore
-  }
+export function setAmbientVolume(volume: number) {
+  if (!ambient || !audioCtx) return;
+  ambient.gain.gain.setTargetAtTime(Math.max(0, Math.min(1, volume)) * 0.3, audioCtx.currentTime, 0.15);
 }
 
-/**
- * Resumes drone from pause (fade gain back up)
- */
-export function resumeAmbientDrone(volume = 0.25): void {
-  if (!activeDrone || !audioCtx) {
-    startAmbientDrone(volume);
-    return;
-  }
-  try {
-    const now = audioCtx.currentTime;
-    activeDrone.masterGain.gain.cancelScheduledValues(now);
-    activeDrone.masterGain.gain.linearRampToValueAtTime(Math.max(0.01, volume * 0.3), now + 0.8);
-    activeDrone.isPlaying = true;
-  } catch (e) {
-    // ignore
-  }
-}
-
-/**
- * Permanently stop the ambient drone and free audio nodes
- */
-export function stopAmbientDrone(): void {
-  if (!activeDrone) return;
-  try {
-    if (audioCtx && audioCtx.state !== 'closed') {
-      const now = audioCtx.currentTime;
-      activeDrone.masterGain.gain.cancelScheduledValues(now);
-      activeDrone.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.5);
-
-      setTimeout(() => {
-        try {
-          activeDrone?.oscillators.forEach(osc => {
-            try { osc.stop(); osc.disconnect(); } catch (e) {}
-          });
-          activeDrone?.lfo.stop();
-          activeDrone?.lfo.disconnect();
-          activeDrone?.masterGain.disconnect();
-          activeDrone?.filter.disconnect();
-          activeDrone = null;
-        } catch (e) {}
-      }, 550);
-    } else {
-      activeDrone = null;
-    }
-  } catch (e) {
-    activeDrone = null;
-  }
+export function stopAmbientSound() {
+  const sound = ambient;
+  ambient = undefined;
+  if (!sound) return;
+  sound.sources.forEach(source => {
+    source.stop();
+    source.disconnect();
+  });
+  sound.nodes.forEach(node => node.disconnect());
 }
 
 /**
@@ -328,7 +258,7 @@ export function stopMantraSpeech(): void {
  * Complete master stop for all mantra audio, drone, and speech
  */
 export function stopAllMantraAudio(): void {
-  stopAmbientDrone();
+  stopAmbientSound();
   stopMantraSpeech();
 }
 

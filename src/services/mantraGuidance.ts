@@ -29,11 +29,12 @@ export const generateMantraGuidance = async (context: MantraGuidanceContext): Pr
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        selectedMantra: context.selectedMantra,
+        selectedMantra: { title: context.selectedMantra.title },
         duration: context.durationSeconds,
         userMood: context.userMood,
         optionalUserIntent: context.optionalUserIntent
-      })
+      }),
+      signal: AbortSignal.timeout(12000),
     });
 
     if (!response.ok) {
@@ -47,12 +48,12 @@ export const generateMantraGuidance = async (context: MantraGuidanceContext): Pr
     try {
       const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
       const parsed = JSON.parse(cleaned);
-      if (parsed.guidance && parsed.breathingSuggestion && parsed.sessionIntention) {
+      if ([parsed.guidance, parsed.breathingSuggestion, parsed.sessionIntention].every(value => typeof value === 'string' && value.trim())) {
         return parsed as MantraGuidanceResponse;
       }
       return generateFallback();
     } catch (e) {
-      console.warn("Failed to parse Mantra guidance JSON:", rawText, ". Using local fallback.");
+
       return generateFallback();
     }
   } catch (err) {

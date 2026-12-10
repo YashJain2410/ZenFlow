@@ -1,12 +1,11 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, type HTMLMotionProps } from 'motion/react';
 import { cn } from '../lib/utils';
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
   className?: string;
   onClick?: () => void;
-  key?: any;
 }
 
 export const Card = ({ children, className, onClick, ...props }: CardProps) => (
@@ -25,15 +24,9 @@ export const Card = ({ children, className, onClick, ...props }: CardProps) => (
   </motion.div>
 );
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonProps extends HTMLMotionProps<'button'> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline';
   size?: 'sm' | 'md' | 'lg';
-  children: React.ReactNode;
-  className?: string;
-  onClick?: any;
-  disabled?: boolean;
-  type?: 'button' | 'submit' | 'reset';
-  title?: string;
 }
 
 export const Button = ({ 
@@ -41,6 +34,7 @@ export const Button = ({
   className, 
   variant = 'primary', 
   size = 'md',
+  type = 'button',
   ...props 
 }: ButtonProps) => {
   const variants = {
@@ -59,6 +53,7 @@ export const Button = ({
 
   return (
     <motion.button
+      type={type}
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
       className={cn(
@@ -74,7 +69,7 @@ export const Button = ({
   );
 };
 
-export const ProgressRing = ({ value, size = 160, stroke = 12, label = "GREAT" }: { value: number, size?: number, stroke?: number, label?: string }) => {
+export const ProgressRing = ({ value, size = 160, stroke = 12, label = "OUT OF 100" }: { value: number, size?: number, stroke?: number, label?: string }) => {
   const radius = (size - stroke) / 2;
   const circumference = radius * 2 * Math.PI;
   const offset = circumference - (value / 100) * circumference;

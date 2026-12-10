@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth';
+import mongoose from 'mongoose';
+import { MantraSession } from '../models/MantraSession';
+import { requireAuth, type AuthRequest } from '../middleware/auth';
 import { 
   createSession, 
   getSessions, 
@@ -12,9 +14,26 @@ const router = Router();
 // Apply authentication middleware to all mantra routes
 router.use(requireAuth);
 
-router.post('/', createSession);
-router.get('/', getSessions);
-router.get('/:id', getSessionById);
-router.patch('/:id', updateSession);
+router.use(async (_req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    res.status(503).json({ error: 'Mantra session storage is unavailable' });
+    return;
+  }
+  try {
+    await MantraSession.init();
+    next();
+  } catch {
+    res.status(503).json({ error: 'Could not initialize mantra session storage' });
+  }
+});
+
+for (const [method, path, handler] of [
+  ['post', '/', createSession],
+  ['get', '/', getSessions],
+  ['get', '/:id', getSessionById],
+  ['patch', '/:id', updateSession],
+] as const) {
+  router[method](path, (req, res) => handler(req as AuthRequest, res));
+}
 
 export default router;

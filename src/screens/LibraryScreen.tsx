@@ -1,14 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Card, Button } from '../components/UI';
-import { Search, Play, PlayCircle, SkipForward, Pause, Music, Headphones, Sparkles, Clock, Heart } from 'lucide-react';
+import { Card } from '../components/UI';
+import { Search, Play, PlayCircle, SkipForward, Pause, Music, Clock, Heart } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 interface Track {
   id: string;
   title: string;
   artist: string;
-  duration: string;
   img: string;
   url: string;
   type: string;
@@ -18,47 +17,73 @@ const guidedMeditations: Track[] = [
   { 
     id: 'g1', 
     title: 'Morning Clarity', 
-    artist: 'ZenBot Guide', 
-    duration: '10:00', 
-    type: 'Guided',
+    artist: 'SoundHelix',
+    type: 'Instrumental',
     img: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&q=80&w=500',
     url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'
   },
   { 
     id: 'g2', 
-    title: 'Deep Sleep Journey', 
-    artist: 'ZenBot Guide', 
-    duration: '25:00', 
-    type: 'Guided',
+    title: 'Evening Instrumental',
+    artist: 'SoundHelix',
+    type: 'Instrumental',
     img: 'https://images.unsplash.com/photo-1511295742364-917e703b5ca0?auto=format&fit=crop&q=80&w=500',
     url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3'
   },
   { 
     id: 'g3', 
-    title: 'Panic De-escalation', 
-    artist: 'ZenBot Guide', 
-    duration: '05:00', 
-    type: 'Guided',
+    title: 'Quiet Instrumental',
+    artist: 'SoundHelix',
+    type: 'Instrumental',
     img: 'https://images.unsplash.com/photo-1499209974431-9dac3adaf477?auto=format&fit=crop&q=80&w=500',
     url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3'
   }
 ];
 
 const musicTracks: Track[] = [
-  { id: 'm1', title: 'Midnight Rain', artist: 'Nature Sounds', duration: '45:00', type: 'Nature', img: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
-  { id: 'm2', title: 'Pacific Tides', artist: 'Nature Sounds', duration: '60:00', type: 'Nature', img: 'https://images.unsplash.com/photo-1505118380757-91f5f45d8de4?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3' },
-  { id: 'm3', title: 'Deep Focus', artist: 'Ambient', duration: '120:00', type: 'Focus', img: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' },
-  { id: 'm4', title: 'Zen Garden', artist: 'Meditation', duration: '30:00', type: 'Meditation', img: 'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3' },
-  { id: 'm5', title: 'Starlight Sleep', artist: 'Lullaby', duration: '90:00', type: 'Sleep', img: 'https://images.unsplash.com/photo-1532693322450-2cb5c511067d?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3' },
+  { id: 'm1', title: 'Midnight Instrumental', artist: 'SoundHelix', type: 'Instrumental', img: 'https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
+  { id: 'm2', title: 'Pacific Instrumental', artist: 'SoundHelix', type: 'Instrumental', img: 'https://images.unsplash.com/photo-1505118380757-91f5f45d8de4?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3' },
+  { id: 'm3', title: 'Deep Focus', artist: 'SoundHelix', type: 'Focus', img: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3' },
+  { id: 'm4', title: 'Zen Garden', artist: 'SoundHelix', type: 'Meditation', img: 'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3' },
+  { id: 'm5', title: 'Starlight Sleep', artist: 'SoundHelix', type: 'Sleep', img: 'https://images.unsplash.com/photo-1532693322450-2cb5c511067d?auto=format&fit=crop&q=80&w=500', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3' },
 ];
 
 export const LibraryScreen = () => {
   const [activeCategory, setActiveCategory] = useState('All');
-  const [currentTrack, setCurrentTrack] = useState<Track | null>(musicTracks[0]);
+  const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const categories = ['All', 'Guided', 'Nature', 'Focus', 'Sleep', 'Meditation'];
+  const [playbackError, setPlaybackError] = useState('');
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const playerRef = useRef<HTMLAudioElement>(null);
+
+  function selectTrack(track: Track) {
+    const player = playerRef.current;
+    if (!player) return;
+    if (currentTrack?.id === track.id && !player.paused) {
+      player.pause();
+      return;
+    }
+    if (currentTrack?.id !== track.id) {
+      setCurrentTrack(track);
+      setPosition(0);
+      setDuration(0);
+      player.src = track.url;
+    }
+    setPlaybackError('');
+    void player.play().catch(error => {
+      if (error.name !== 'AbortError') setPlaybackError('This track could not play. Try another track.');
+    });
+  }
+
+  useEffect(() => {
+    const player = playerRef.current;
+    return () => player?.pause();
+  }, []);
+
+  const categories = ['All', 'Instrumental', 'Focus', 'Sleep', 'Meditation'];
 
   const filteredTracks = [...guidedMeditations, ...musicTracks].filter(track => {
     const matchesCategory = activeCategory === 'All' || track.type === activeCategory;
@@ -72,9 +97,18 @@ export const LibraryScreen = () => {
 
   return (
     <div className="space-y-8 pb-40">
+      <audio ref={playerRef} preload="none"
+        onPlaying={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => setIsPlaying(false)}
+        onError={() => { setIsPlaying(false); setPlaybackError('This track is unavailable. Try another track.'); }}
+        onTimeUpdate={event => setPosition(event.currentTarget.currentTime)}
+        onDurationChange={event => setDuration(event.currentTarget.duration)}
+      />
+      {playbackError && <p role="status" className="text-sm text-error">{playbackError}</p>}
       <section className="space-y-1">
         <h1 className="text-3xl font-bold tracking-tight text-on-surface">Sanctuary</h1>
-        <p className="text-on-surface-variant text-lg">Curated auditory journeys for your peace of mind.</p>
+        <p className="text-on-surface-variant text-lg">Instrumental tracks for quiet listening, focus, and rest.</p>
       </section>
 
       <div className="relative group">
@@ -113,7 +147,7 @@ export const LibraryScreen = () => {
             {featured.map((item) => (
               <div 
                 key={item.id} 
-                onClick={() => { setCurrentTrack(item); setIsPlaying(true); }}
+                onClick={() => selectTrack(item)}
                 className="relative group aspect-[16/10] rounded-[2rem] overflow-hidden soft-shadow cursor-pointer"
               >
                 <img 
@@ -125,7 +159,7 @@ export const LibraryScreen = () => {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
                 <div className="absolute top-4 right-4 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full flex items-center gap-1">
                   <Clock size={12} className="text-white" />
-                  <span className="text-[10px] font-bold text-white">{item.duration}</span>
+
                 </div>
                 <div className="absolute bottom-6 left-6 right-6 flex justify-between items-end">
                   <div>
@@ -155,7 +189,7 @@ export const LibraryScreen = () => {
                   "p-4 group cursor-pointer transition-all",
                   currentTrack?.id === item.id ? "ring-2 ring-primary bg-primary/5" : ""
                 )}
-                onClick={() => { setCurrentTrack(item); setIsPlaying(true); }}
+                onClick={() => selectTrack(item)}
               >
                 <div className="aspect-square rounded-2xl overflow-hidden mb-4 relative">
                   <img 
@@ -226,18 +260,21 @@ export const LibraryScreen = () => {
                 </p>
                 <div className="w-full bg-surface-variant h-1 rounded-full mt-2 overflow-hidden">
                   <motion.div 
-                    animate={{ width: isPlaying ? '100%' : '28%' }}
-                    transition={{ duration: isPlaying ? 300 : 0.5, ease: "linear" }}
+                    style={{ width: `${Number.isFinite(duration) && duration > 0 ? (position / duration) * 100 : 0}%` }}
                     className="bg-primary h-full rounded-full"
                   />
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <button className="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
+                <button aria-label="Next track" disabled={filteredTracks.length < 2} onClick={() => {
+                  const index = filteredTracks.findIndex(track => track.id === currentTrack.id);
+                  selectTrack(filteredTracks[(index + 1) % filteredTracks.length]);
+                }} className="w-10 h-10 flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
                   <SkipForward size={20} />
                 </button>
                 <button 
-                  onClick={() => setIsPlaying(!isPlaying)}
+                  aria-label={isPlaying ? "Pause track" : "Play track"}
+                  onClick={() => selectTrack(currentTrack)}
                   className="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center hover:scale-105 transition-transform"
                 >
                   {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
