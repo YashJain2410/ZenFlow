@@ -1,45 +1,52 @@
-import { ArrowUpRight, BookOpen, CalendarCheck, CircleHelp, Headphones, MessageCircle, PencilLine, Sparkles, Wind } from 'lucide-react';
-import type { Tab } from '../components/Navigation';
-import { Button } from '../components/UI';
+import { ArrowRight, CalendarCheck, ChevronRight, LayoutGrid, PencilLine } from 'lucide-react';
+import { ScreenLink } from '../components/Navigation';
 import { useAppContext } from '../context/AppContext';
+import type { Screen } from '../navigation/screens';
 import { BreathArt } from '../wellness/breathe/BreathArt';
 
-const tools = [
-  { tab: 'insights', label: 'Daily check-in', description: 'Notice your patterns', icon: CalendarCheck },
-  { tab: 'recovery', label: 'Recovery', description: 'Journal and exposure plans', icon: PencilLine },
-  { tab: 'reset', label: 'Mental reset', description: 'Meditation and short games', icon: Sparkles },
-  { tab: 'mantra', label: 'Mantra calm', description: 'Find a steady rhythm', icon: Wind },
-  { tab: 'library', label: 'Sound library', description: 'Find something to listen to', icon: Headphones },
-  { tab: 'chat', label: 'ZenBot', description: 'Talk through a moment', icon: MessageCircle },
-  { tab: 'community', label: 'Safe Space', description: 'Hear from others', icon: BookOpen },
+const shortcuts = [
+  { screen: 'insights', label: 'Daily check-in', detail: 'Log how you feel', Icon: CalendarCheck },
+  { screen: 'recovery', label: 'Recovery', detail: 'Journal and practice', Icon: PencilLine },
 ] as const;
 
-export function HomeScreen({ onSOS, onNavigate }: { onSOS: () => void; onNavigate: (tab: Tab) => void }) {
+export function HomeScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
   const { userName, setStressLevel } = useAppContext();
   return (
     <section className="zen-section">
       <header className="space-y-1">
-        <h1 className="zen-title">Hello, {userName || 'Guest'}</h1>
+        <h1 className="zen-title wrap-break-word">Hello, {userName || 'Guest'}</h1>
         <p className="zen-label">What would help right now?</p>
       </header>
-      <button className="zen-accent grid w-full grid-cols-[1fr_112px] items-center gap-2 rounded-[16px] px-4 py-2 text-left" onClick={() => onNavigate('relief')}>
-        <span><span className="block text-lg font-semibold">Breathing techniques</span><span className="text-sm">Guided and custom practice</span></span>
+      <ScreenLink to="relief" onNavigate={onNavigate}
+        className="zen-accent grid w-full grid-cols-[minmax(0,1fr)_min(30%,112px)] items-center gap-2 rounded-[16px] px-4 py-3 text-left hover:brightness-[0.98]">
+        <span>
+          <span className="block text-lg font-semibold">Start breathing</span>
+          <span className="text-sm">Guided or at your own pace</span>
+          <ArrowRight size={20} className="mt-2" aria-hidden="true" />
+        </span>
         <BreathArt art="rings" accent />
+      </ScreenLink>
+      <section className="space-y-2" aria-labelledby="everyday-shortcuts">
+        <h2 id="everyday-shortcuts" className="text-sm font-semibold">Your next step</h2>
+        <div className="grid grid-cols-2 gap-2.5">
+          {shortcuts.map(({ screen, label, detail, Icon }) => (
+            <ScreenLink key={screen} to={screen} onNavigate={onNavigate}
+              className="zen-cream grid min-w-0 gap-1.5 rounded-[14px] border border-border p-3 hover:bg-border">
+              <Icon size={21} aria-hidden="true" />
+              <span className="text-sm font-semibold">{label}</span>
+              <span className="text-xs text-on-surface-variant">{detail}</span>
+            </ScreenLink>
+          ))}
+        </div>
+        <ScreenLink to="tools" onNavigate={onNavigate}
+          className="flex min-h-12 items-center gap-3 rounded-[10px] px-3 text-sm font-medium hover:bg-surface-variant">
+          <LayoutGrid size={18} aria-hidden="true" /> Browse all tools <ChevronRight className="ml-auto" size={16} aria-hidden="true" />
+        </ScreenLink>
+      </section>
+      <button type="button" onClick={() => setStressLevel('high')}
+        className="flex min-h-11 items-center text-sm font-medium text-on-surface-variant underline underline-offset-4 hover:text-on-surface">
+        Use a simpler screen
       </button>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="danger" onClick={onSOS}><CircleHelp size={17} /> Quick SOS Relief</Button>
-        <Button variant="outline" onClick={() => setStressLevel('high')}>Simplify screen</Button>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        {tools.map(({ tab, label, description, icon: Icon }, index) => (
-          <button key={tab} type="button" onClick={() => onNavigate(tab)}
-            className={`grid min-w-0 content-start gap-2 rounded-[14px] border border-border p-3 text-left ${index % 2 ? 'bg-white' : 'zen-cream'}`}>
-            <span className="flex items-center justify-between"><Icon size={21} /><ArrowUpRight size={15} /></span>
-            <span className="text-sm font-semibold">{label}</span>
-            <span className="text-xs text-on-surface-variant">{description}</span>
-          </button>
-        ))}
-      </div>
     </section>
   );
 }

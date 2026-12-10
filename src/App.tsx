@@ -3,17 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AccountProvider, AppProvider, useAppContext, useZenFlowAuth } from './context/AppContext';
-import { TopBar, BottomNav, Tab } from './components/Navigation';
+import { TopBar, BottomNav, ScreenLink } from './components/Navigation';
 import { HomeScreen } from './screens/HomeScreen';
+import { ToolsScreen } from './screens/ToolsScreen';
 import { CrisisScreen } from './screens/CrisisScreen';
-import { Wind } from 'lucide-react';
+import { ChevronLeft, Wind } from 'lucide-react';
 import { LegacySection } from './wellness/LegacySection';
 import { Button } from './components/UI';
 import { LoginScreen } from './screens/LoginScreen';
+import { mainDestination, type Screen } from './navigation/screens';
+import { useScreenNavigation } from './navigation/useScreenNavigation';
 import type { Technique } from './wellness/breathe/techniques';
 
 const ProfileScreen = lazy(() => import('./screens/ProfileScreen').then(module => ({ default: module.ProfileScreen })));
@@ -29,29 +32,43 @@ const CommunityScreen = lazy(() => import('./wellness/community/CommunityScreen'
 const MantraScreen = lazy(() => import('./screens/MantraScreen').then(module => ({ default: module.MantraScreen })));
 
 function SignedInApp() {
-  const [activeTab, setActiveTab] = useState<Tab>('home');
+  const { screen, navigate: openScreen, closeSettings } = useScreenNavigation();
   const [startTechnique, setStartTechnique] = useState<Technique>();
   const [breathingSession, setBreathingSession] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const simpleMain = useRef<HTMLElement>(null);
   const { accountId, stressLevel, setStressLevel } = useAppContext();
   const openCrisis = () => setStressLevel('crisis');
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [activeTab, showSettings]);
+  const crisis = stressLevel === 'crisis';
+  const immersive = screen === 'relief' && breathingSession;
+  const simplified = stressLevel === 'high';
+  const showNavigation = !crisis && !simplified && !immersive;
+  const toolDetail = screen !== 'tools' && mainDestination(screen) === 'tools';
 
-  const navigate = (tab: Tab) => {
-    setShowSettings(false);
+  useEffect(() => {
+    if (screen !== 'relief') setStartTechnique(undefined);
+  }, [screen]);
+
+  useEffect(() => {
+    if (crisis) return;
+    window.scrollTo({ top: 0 });
+    (simplified ? simpleMain : main).current?.focus({ preventScroll: true });
+  }, [screen, crisis, simplified, immersive]);
+
+  const navigate = (screen: Screen) => {
     setStartTechnique(undefined);
-    setActiveTab(tab);
+    openScreen(screen);
   };
 
   const renderScreen = () => {
-    if (showSettings) return <SettingsScreen onBack={() => setShowSettings(false)} />;
-    
-    switch (activeTab) {
-      case 'home': return <HomeScreen onSOS={openCrisis} onNavigate={navigate} />;
+    switch (screen) {
+      case 'home': return <HomeScreen onNavigate={navigate} />;
+      case 'tools': return <ToolsScreen onNavigate={navigate} />;
+      case 'settings': return <SettingsScreen onBack={closeSettings} />;
       case 'relief': return <ReliefScreen startTechnique={startTechnique} onSessionChange={setBreathingSession} />;
-      case 'profile': return <ProfileScreen onSettings={() => setShowSettings(true)} onBreathe={technique => {
+      case 'profile': return <ProfileScreen onSettings={() => navigate('settings')} onBreathe={technique => {
         setStartTechnique(technique);
-        setActiveTab('relief');
+        openScreen('relief');
       }} />;
       case 'insights': return (
         <div className="space-y-6">
@@ -66,73 +83,47 @@ function SignedInApp() {
       case 'community': return <CommunityScreen onSOS={openCrisis} />;
       case 'library': return <LibraryScreen />;
       case 'chat': return <ChatScreen onNavigate={navigate} onSOS={openCrisis} />;
-      case 'mantra': return <MantraScreen onExit={() => setActiveTab('home')} />;
-      default: return <HomeScreen onSOS={openCrisis} onNavigate={navigate} />;
+      case 'mantra': return <MantraScreen onExit={() => navigate('tools')} />;
     }
   };
-
-  const isFullScreen = stressLevel === 'crisis';
-  const immersive = activeTab === 'relief' && breathingSession && !showSettings;
-  const simplified = stressLevel === 'high';
 
   return (
     <div className="zen-shell flex flex-col text-on-surface selection:bg-accent/40">
       <AnimatePresence>
-        {stressLevel === 'crisis' && (
+        {crisis && (
           <CrisisScreen accountId={accountId} onExit={() => setStressLevel('normal')} />
         )}
       </AnimatePresence>
 
-      {!isFullScreen && !simplified && !immersive && (
-        <TopBar 
-          onSettingsClick={() => setShowSettings(true)} 
-          onLogoClick={() => {
-            setActiveTab('home');
-            setShowSettings(false);
-          }}
-        />
-      )}
+      {showNavigation && <TopBar onHelp={openCrisis} onNavigate={navigate} />}
 
       {simplified && (
-        <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-6 py-12">
+        <main ref={simpleMain} tabIndex={-1} className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 py-12 outline-none">
           <h1 className="text-3xl font-bold">One moment at a time</h1>
           <p className="text-on-surface-variant">Choose what feels manageable right now.</p>
           <Button variant="danger" size="lg" onClick={openCrisis}>Open Crisis Mode</Button>
           <Button size="lg" onClick={() => { navigate('relief'); setStressLevel('normal'); }}>Guided breathing</Button>
-          <Button variant="ghost" size="lg" onClick={() => setStressLevel('normal')}>Show all tools</Button>
+          <Button variant="ghost" size="lg" onClick={() => { navigate('tools'); setStressLevel('normal'); }}>Show all tools</Button>
         </main>
       )}
-      <main hidden={isFullScreen || simplified} className={`w-full flex-1 ${immersive ? '' : 'px-5 py-6'}`}>
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={showSettings ? 'settings' : activeTab}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-          >
-            <Suspense fallback={<LoadingScreen />}>{renderScreen()}</Suspense>
-          </motion.div>
-        </AnimatePresence>
+      <main ref={main} tabIndex={-1} hidden={crisis || simplified} className={`w-full flex-1 outline-none ${immersive ? '' : 'px-4 py-5 sm:px-5'}`}>
+        {toolDetail && (
+          <ScreenLink to="tools" onNavigate={navigate} className="mb-3 inline-flex min-h-11 items-center gap-1 pr-3 text-sm font-medium text-on-surface-variant hover:text-on-surface">
+            <ChevronLeft size={18} aria-hidden="true" /> All tools
+          </ScreenLink>
+        )}
+        <Suspense key={screen} fallback={<LoadingScreen />}>{renderScreen()}</Suspense>
       </main>
 
-      {!isFullScreen && !simplified && !immersive && !showSettings && (
-        <BottomNav activeTab={activeTab} setActiveTab={navigate} />
-      )}
+      {showNavigation && <BottomNav screen={screen} onNavigate={navigate} />}
     </div>
   );
 }
 
 function LoadingScreen() {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-          className="text-primary"
-        >
-          <Wind size={48} />
-        </motion.div>
+      <div role="status" className="flex min-h-36 items-center justify-center gap-2 text-on-surface-variant">
+        <Wind size={22} aria-hidden="true" /> Loading…
       </div>
     );
 }

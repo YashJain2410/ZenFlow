@@ -45,6 +45,7 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
   const [contacts] = useState(() => readContacts(accountId));
   const recordedVoice = usePersonalVoice(accountId);
   const [playingVoice, setPlayingVoice] = useState(false);
+  const region = useRef<HTMLElement>(null);
   const voice = useRef<HTMLAudioElement>(null);
   const releaseSound = useRef<() => void>(undefined);
   const history = useDeviceData(accountId, recoveryArea, emptyRecoveries);
@@ -55,6 +56,8 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
   const supportText = 'I could use support right now. Are you available to call or text?';
   const cue = view === 'breathing' ? breathPhase.text
     : view === 'grounding' ? groundingSteps[groundingStep] : 'Take your time.';
+
+  useEffect(() => { region.current?.focus({ preventScroll: true }); }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 500);
@@ -120,7 +123,7 @@ export function CrisisScreen({ accountId, onExit }: { accountId: string; onExit:
   }
 
   return (
-    <section aria-label="Crisis Mode" className="fixed inset-0 z-[100] overflow-y-auto bg-surface-variant px-5 py-[max(1rem,env(safe-area-inset-top))] text-on-surface">
+    <section ref={region} tabIndex={-1} aria-label="Crisis Mode" className="fixed inset-0 z-[100] overflow-y-auto bg-surface-variant px-5 py-[max(1rem,env(safe-area-inset-top))] text-on-surface outline-none">
       <div className="mx-auto flex min-h-full max-w-md flex-col gap-5 pb-6">
         <header className="flex items-center justify-between gap-3">
           <h1 className="text-xl font-bold">Crisis Mode</h1>

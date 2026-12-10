@@ -23,6 +23,8 @@
 }
 :root {
   color-scheme: light;
+  scroll-padding-top: 68px;
+  scroll-padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   --zen-accent: #a4a3fc;
   --zen-canvas: #f1f1fe;
   --primary: color-mix(in srgb, var(--zen-accent) 56%, #151421);
@@ -47,7 +49,7 @@ button:not(:disabled), summary { cursor: pointer; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .zen-shell { width: min(100%, 600px); margin-inline: auto; min-height: 100dvh; background: white; }
 .zen-appbar, .zen-nav { position: sticky; z-index: 20; background: white; }
-.zen-appbar { top: 0; border-bottom: 1px solid var(--border); }
+.zen-appbar { top: 0; border-bottom: 1px solid var(--border); padding-top: max(0.5rem, env(safe-area-inset-top, 0px)); }
 .zen-nav { bottom: 0; border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom, 0px); margin-top: auto; }
 .zen-section { @apply space-y-6; }
 .zen-title { @apply text-[1.35rem] leading-tight font-semibold tracking-tight; }

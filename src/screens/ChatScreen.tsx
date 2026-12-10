@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { Card, Button } from '../components/UI';
 import { Send, Bot, AlertTriangle, BookOpen, Music, Moon, Edit3, Loader2 } from 'lucide-react';
-import type { Tab } from '../components/Navigation';
+import type { Screen } from '../navigation/screens';
 import { cn } from '../lib/utils';
 
-export const ChatScreen = ({ onNavigate, onSOS }: { onNavigate: (tab: Tab) => void; onSOS: () => void }) => {
+export const ChatScreen = ({ onNavigate, onSOS }: { onNavigate: (screen: Screen) => void; onSOS: () => void }) => {
   const [messages, setMessages] = useState([
     { role: 'bot', text: "Hello! I'm ZenBot. How are you feeling today?" },
   ]);

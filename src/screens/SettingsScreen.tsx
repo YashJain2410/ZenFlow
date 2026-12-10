@@ -4,7 +4,7 @@ import { OfflineReady } from '../wellness/OfflineReady';
 import { Card, Button } from '../components/UI';
 import { accents } from '../theme/accents';
 import { useTheme } from '../context/ThemeContext';
-import { Users, User, Bell, LogOut, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
+import { Users, User, Bell, LogOut, ChevronLeft, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 import { useAppContext, useZenFlowAuth } from '../context/AppContext';
@@ -67,12 +67,11 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
 
   return (
     <div className="space-y-8 pb-10">
-      <header className="flex justify-between items-center py-2">
-        <h1 className="text-2xl font-bold tracking-tight text-on-surface">Settings</h1>
-        <Button variant="ghost" size="sm" onClick={onBack} className="text-on-surface-variant hover:text-on-surface">
-          <X size={20} />
-          Exit
-        </Button>
+      <header className="space-y-2">
+        <button type="button" onClick={onBack} className="flex min-h-11 items-center gap-1 pr-3 text-sm font-medium text-on-surface-variant hover:text-on-surface">
+          <ChevronLeft size={18} aria-hidden="true" /> Back
+        </button>
+        <h1 className="zen-title">Settings</h1>
       </header>
 
       {errorMsg && !activeModal && <p role="alert" className="text-error">{errorMsg}</p>}
@@ -108,7 +107,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
             <Edit2 size={14} />
           </button>
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-on-surface">{userName}</h1>
+        <h2 className="mt-4 text-2xl font-bold tracking-tight text-on-surface">{userName}</h2>
         <p className="text-on-surface-variant font-medium text-sm">{user?.email || 'Local demo'}</p>
         <button 
           onClick={() => {
@@ -144,21 +143,21 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
         <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-on-surface-variant/60 ml-4">Safety & Voice</h2>
         
         <Card className="p-2 space-y-1">
-          <div 
+          <button type="button"
             onClick={() => { setErrorMsg(''); setContacts(savedContacts); setActiveModal('sos'); }}
-            className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer"
+            className="flex w-full items-center justify-between rounded-2xl p-4 text-left transition-colors hover:bg-surface-variant/50"
           >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center text-error">
+            <span className="flex items-center gap-4">
+              <span className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center text-error">
                 <Users size={20} />
-              </div>
-              <div>
-                <p className="font-bold text-sm">SOS Contacts</p>
-                <p className="text-[10px] text-on-surface-variant uppercase font-bold">{savedContacts.length} saved on this device</p>
-              </div>
-            </div>
-            <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
-          </div>
+              </span>
+              <span>
+                <span className="block text-sm font-semibold">SOS Contacts</span>
+                <span className="zen-label">{savedContacts.length} saved on this device</span>
+              </span>
+            </span>
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
 
         </Card>
       </section>
@@ -167,31 +166,19 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
       <section className="space-y-4">
         <h2 className="text-[10px] font-bold uppercase tracking-[0.2em] text-on-surface-variant/60 ml-4">Account</h2>
         <Card className="p-2 space-y-1">
-          <div 
-            onClick={() => setActiveModal('personal')}
-            className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant">
-                <User size={20} />
-              </div>
-              <p className="font-bold text-sm">Account details</p>
-            </div>
-            <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
-          </div>
-
-          <div 
-            onClick={() => setActiveModal('notifications')}
-            className="flex items-center justify-between p-4 hover:bg-surface-variant/50 transition-colors rounded-2xl group cursor-pointer"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant">
-                <Bell size={20} />
-              </div>
-              <p className="font-bold text-sm">Crisis audio</p>
-            </div>
-            <ChevronRight size={20} className="text-outline-variant group-hover:translate-x-1 transition-transform" />
-          </div>
+          {([
+            { modal: 'personal', label: 'Account details', Icon: User },
+            { modal: 'notifications', label: 'Crisis audio', Icon: Bell },
+          ] as const).map(({ modal, label, Icon }) => (
+            <button key={modal} type="button" onClick={() => setActiveModal(modal)}
+              className="flex w-full items-center justify-between rounded-2xl p-4 text-left transition-colors hover:bg-surface-variant/50">
+              <span className="flex items-center gap-4">
+                <span className="grid size-10 place-items-center rounded-full bg-surface-variant text-on-surface-variant"><Icon size={20} aria-hidden="true" /></span>
+                <span className="text-sm font-semibold">{label}</span>
+              </span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+          ))}
 
           <button type="button"
             className="flex w-full items-center justify-between rounded-2xl p-4 text-left transition-colors hover:bg-error/5"

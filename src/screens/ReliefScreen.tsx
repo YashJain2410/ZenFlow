@@ -141,7 +141,7 @@ export function ReliefScreen({ startTechnique, onSessionChange }: { startTechniq
   return (
     <section className={`zen-session gap-5 p-5 ${emphasized ? 'zen-accent' : 'zen-cream'}`}>
       <header className="relative px-8 text-center">
-        <button type="button" className="absolute left-0 top-0 pt-1" aria-label="Back" onClick={() => {
+        <button type="button" className="absolute left-0 top-0 grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label="Back" onClick={() => {
           if (panel !== 'session') show('session');
           else { pause(); setTechnique(undefined); }
         }}><ChevronLeft /></button>
@@ -188,10 +188,17 @@ export function ReliefScreen({ startTechnique, onSessionChange }: { startTechniq
             </form>
           ) : panel === 'session' && (
             <div className="grid justify-items-center gap-5 pb-4">
-              <div className="flex gap-4">
-                <button className="zen-icon-button" aria-label="Make this a habit" onClick={() => show('habit')}><RepeatIcon size={20} /></button>
-                <button className="zen-icon-button" aria-label="About this exercise" onClick={() => show('about')}><Info size={20} /></button>
-                <button className="zen-icon-button" aria-label="Breathing settings" onClick={() => show('options')}><SlidersHorizontal size={20} /></button>
+              <div className="grid w-full max-w-xs grid-cols-3 gap-2">
+                {([
+                  { panel: 'habit', label: 'Schedule', Icon: RepeatIcon },
+                  { panel: 'about', label: 'Instructions', Icon: Info },
+                  { panel: 'options', label: 'Settings', Icon: SlidersHorizontal },
+                ] as const).map(({ panel, label, Icon }) => (
+                  <button key={panel} type="button" className="grid justify-items-center gap-1 rounded-lg py-1 text-xs font-medium" onClick={() => show(panel)}>
+                    <span className="zen-icon-button"><Icon size={20} aria-hidden="true" /></span>
+                    {label}
+                  </button>
+                ))}
               </div>
               <Button className={`min-w-36 ${emphasized ? 'bg-white text-primary hover:bg-white/90' : ''}`} onClick={() => {
                 if (running) { pause(); return; }
