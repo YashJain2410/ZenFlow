@@ -7,6 +7,7 @@
     "dev": "node scripts/previewPanicAnchor.mjs --dev",
     "dev:auth": "node scripts/previewPanicAnchor.mjs --dev --auth-emulator",
     "auth:emulator": "npx --yes firebase-tools@14.27.0 emulators:start --only auth --project demo-zenflow --import=.data/zenflow-auth --export-on-exit=.data/zenflow-auth",
+    "auth:seed": "node scripts/seedAuthEmulator.mjs",
     "build": "vite build && node scripts/buildOffline.mjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node scripts/previewPanicAnchor.mjs",
     "preview": "node scripts/previewPanicAnchor.mjs",
