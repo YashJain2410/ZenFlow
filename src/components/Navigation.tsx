@@ -2,6 +2,7 @@ import { CircleUserRound, HeartHandshake, House, LayoutGrid, Settings, Wind } fr
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/utils';
 import { mainDestination, screenHash, type Screen } from '../navigation/screens';
+import { ZenFlowMark } from './ZenFlowMark';
 
 const tabs = [
   { id: 'home', icon: House, label: 'Home' },
@@ -51,7 +52,7 @@ export function TopBar({ onNavigate, onHelp }: { onNavigate: (screen: Screen) =>
   return (
     <header className="zen-appbar flex items-center justify-between gap-2 px-4 py-2 sm:px-5">
       <ScreenLink to="home" onNavigate={onNavigate} aria-label="ZenFlow home" className="flex min-h-11 items-center gap-2 text-lg font-semibold">
-        <span className="zen-accent grid size-7 place-items-center rounded-full" aria-hidden="true"><span className="size-2.5 rounded-full bg-white" /></span>
+        <ZenFlowMark />
         ZenFlow
       </ScreenLink>
       <div className="flex items-center gap-2">

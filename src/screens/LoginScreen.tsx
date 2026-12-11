@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { OfflineReady } from '../wellness/OfflineReady';
 import { Button } from '../components/UI';
+import { ZenFlowMark } from '../components/ZenFlowMark';
 import { isAuthEmulated, isFirebaseConfigured } from '../lib/firebase';
 import { authErrorCode, authFeedback } from '../lib/authFeedback';
 import { useZenFlowAuth } from '../context/AppContext';
@@ -53,11 +54,11 @@ export function LoginScreen({ onSOS, loadingAccount }: { onSOS: () => void; load
         {mode === 'welcome' ? (
           <header className="anchor-hero relative isolate overflow-hidden rounded-[26px] border border-border/70 p-5 sm:p-6">
             <AnchorArtwork className="pointer-events-none absolute -right-12 bottom-0 -z-10 w-[min(64%,248px)] opacity-85" />
-            <p className="text-lg font-semibold tracking-tight">ZenFlow</p>
+            <p className="flex items-center gap-2 text-lg font-semibold tracking-tight"><ZenFlowMark /> ZenFlow</p>
             <h1 className="mt-6 text-[clamp(2.1rem,9vw,3.35rem)] leading-[1.02] font-semibold tracking-[-0.055em]">Find your<br />steady.</h1>
             <p className="zen-label mt-4 max-w-[66%] leading-relaxed">Breathing and grounding, whenever you need a moment.</p>
           </header>
-        ) : <h1 className="text-2xl font-semibold tracking-tight">ZenFlow</h1>}
+        ) : <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ZenFlowMark /> ZenFlow</h1>}
         {mode === 'welcome' ? (
           <div className="grid gap-3">
             {isFirebaseConfigured && <>

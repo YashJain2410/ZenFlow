@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { OfflineReady } from '../wellness/OfflineReady';
 import { Card, Button } from '../components/UI';
+import { ZenFlowMark } from '../components/ZenFlowMark';
 import { accents } from '../theme/accents';
 import { useTheme } from '../context/ThemeContext';
 import { Users, User, Bell, LogOut, ChevronLeft, ChevronRight, Edit2, X, CheckCircle2, Lock } from 'lucide-react';
@@ -203,7 +204,7 @@ export const SettingsScreen = ({ onBack }: { onBack: () => void }) => {
 
       <footer className="text-center py-10 space-y-4">
         <OfflineReady />
-        <p className="text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase">ZenFlow</p>
+        <p className="flex items-center justify-center gap-2 text-[10px] font-bold text-on-surface-variant/40 tracking-[0.2em] uppercase"><ZenFlowMark /> ZenFlow</p>
         <div className="flex justify-center gap-6 text-[10px] font-bold text-on-surface-variant/60 uppercase tracking-widest">
           <button onClick={() => setActiveModal('privacy')} className="hover:text-primary transition-colors cursor-pointer">Privacy Policy</button>
           <button onClick={() => setActiveModal('terms')} className="hover:text-primary transition-colors cursor-pointer">Terms of Service</button>

@@ -4,12 +4,16 @@ import path from 'node:path';
 
 const clientDirectory = path.resolve('dist/client');
 const staticAssets = readdirSync(path.join(clientDirectory, 'assets')).sort().map(name => '/assets/' + name);
-const assets = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', ...staticAssets];
-const revision = createHash('sha256')
+const publicAssets = ['/manifest.webmanifest', '/favicon.png', '/icon-192.png', '/icon-512.png'];
+const assets = ['/', '/index.html', ...publicAssets, ...staticAssets];
+const revisionHash = createHash('sha256')
   .update(JSON.stringify(assets))
   .update(readFileSync(path.join(clientDirectory, 'index.html')))
-  .update(readFileSync('scripts/buildOffline.mjs'))
-  .digest('hex').slice(0, 16);
+  .update(readFileSync('scripts/buildOffline.mjs'));
+for (const asset of publicAssets) {
+  revisionHash.update(readFileSync(path.join(clientDirectory, asset.slice(1))));
+}
+const revision = revisionHash.digest('hex').slice(0, 16);
 
 const worker = `
 const prefix = 'panicanchor-shell:';
