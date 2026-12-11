@@ -6,6 +6,7 @@ import { buildWellnessOutlook, checkInArea, checkInMoods, emptyCheckIns, saveChe
 import { emptyJournal, journalArea } from '../recovery/Journal';
 import { EnvironmentalPanel } from './EnvironmentalPanel';
 import { mergeWearables, parseWearables } from './wearableImport';
+import { EpisodeCheckIn } from '../forecast/EpisodeCheckIn';
 
 const fields = [
   { key: 'sleepHours', name: 'Sleep hours', min: 0, max: 24, step: 0.1 },
@@ -103,6 +104,7 @@ export function CheckInScreen({ onRelief }: { onRelief: () => void }) {
         )}
         <Button onClick={onRelief}>Take a short break</Button>
       </Card>
+      <EpisodeCheckIn accountId={accountId} logs={logs} />
       <Card className="space-y-4">
         <h2 className="text-lg font-bold">Today’s observations</h2>
         <form className="space-y-4" onSubmit={handleSubmit}>

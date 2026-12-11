@@ -3,6 +3,7 @@
 ZenFlow offers breathing and grounding for difficult moments, a private wellness journal, exposure planning, and guided practice. Crisis Mode is available without signing in. In an emergency, call your local emergency services.
 
 See the [blueprint audit](docs/blueprint-coverage.md) for what changed, how each feature works, and what still needs device or clinical verification.
+The [episode forecast model report](docs/episode-forecast.md) covers the research preview, its training data, evaluation, and reproduction steps.
 
 ## Run locally
 
