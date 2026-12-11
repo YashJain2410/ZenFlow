@@ -27,6 +27,12 @@ if (!externalApi) {
 }
 
 const dev = process.argv.includes('--dev');
+if (dev && process.argv.includes('--auth-emulator')) {
+  process.env.VITE_FIREBASE_AUTH_EMULATOR_SAME_ORIGIN = 'true';
+  process.env.PORT = process.env.ZENFLOW_AUTH_PORT || '3002';
+  process.env.DISABLE_HMR = 'true';
+  delete process.env.MONGODB_URI;
+}
 const web = spawn(process.execPath, dev ? ['--import', 'tsx', 'server.ts', '--dev'] : ['dist/server.cjs'], {
   stdio: 'inherit',
 });

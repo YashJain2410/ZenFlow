@@ -4,7 +4,7 @@ import {
   signInWithEmailAndPassword, signInWithPopup, sendPasswordResetEmail, signOut, type User,
 } from 'firebase/auth';
 import { deleteDoc, setDoc } from 'firebase/firestore';
-import { auth } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { accountStorageKey, readStored, writeStored } from '../lib/accountStorage';
 import {
   defaultProfile, defaultSteps, diaryEntryDocument, exposureDocument,
@@ -18,6 +18,10 @@ import type { MantraSessionRecord } from '../types/mantraSession';
 export type { StressLevel } from '../services/wellnessProfile';
 
 const DEMO_LOGIN_KEY = 'zenflow:demo-active';
+
+function rememberDemo(active: boolean) {
+  try { writeStored(DEMO_LOGIN_KEY, active); } catch { /* The choice still applies in this tab. */ }
+}
 
 const AuthContext = createContext<{
   firebaseUser: User | null;
@@ -40,7 +44,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return onAuthStateChanged(auth, user => {
       setFirebaseUser(user);
       setLoading(false);
-      if (user) setDemo(false);
+      if (user) {
+        setDemo(false);
+        rememberDemo(false);
+      }
     }, () => setLoading(false));
   }, []);
 
@@ -62,13 +69,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const enterDemo = () => {
     setDemo(true);
-    try { writeStored(DEMO_LOGIN_KEY, true); } catch { /* The demo still works for this tab. */ }
+    rememberDemo(true);
   };
 
   const logoutUser = async () => {
     if (firebaseUser && auth) await signOut(auth);
     setDemo(false);
-    try { writeStored(DEMO_LOGIN_KEY, false); } catch { /* The current tab is signed out. */ }
+    rememberDemo(false);
   };
 
   const accountId = firebaseUser
@@ -120,7 +127,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   const [therapyLoadError, setTherapyLoadError] = useState(false);
 
   useEffect(() => {
-    if (!firebaseUser) return;
+    if (!firebaseUser || !db) return;
     const uid = firebaseUser.uid;
     const onError = () => setTherapyLoadError(true);
     const unsubscribe = [
@@ -141,7 +148,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   }, [accountId, firebaseUser]);
 
   const persistProfile = async (changes: Partial<WellnessProfile>) => {
-    if (firebaseUser) {
+    if (firebaseUser && db) {
       await saveCloudProfile(firebaseUser, changes);
     } else {
       const next = { ...readStored(profileKey, profile), ...changes };
@@ -159,7 +166,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
     const entry: DiaryEntry = {
       id: crypto.randomUUID(), title, content, mood, timestamp: new Date().toISOString(),
     };
-    if (firebaseUser) {
+    if (firebaseUser && db) {
       await saveCloudDiaryEntry(firebaseUser, entry);
     } else {
       const next = [entry, ...readStored<DiaryEntry[]>(diaryKey, [])];
@@ -171,7 +178,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   };
 
   const deleteDiaryEntry = async (entryId: string) => {
-    if (firebaseUser) {
+    if (firebaseUser && db) {
       await deleteDoc(diaryEntryDocument(firebaseUser.uid, entryId));
     } else {
       const next = readStored<DiaryEntry[]>(diaryKey, []).filter(entry => entry.id !== entryId);
@@ -183,7 +190,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
   const toggleExposureStep = async (stepId: string, completed: boolean) => {
     const step = exposureSteps.find(candidate => candidate.id === stepId);
     if (!step) return;
-    if (firebaseUser) {
+    if (firebaseUser && db) {
       await setDoc(exposureDocument(firebaseUser.uid, stepId), {
         ...step, uid: firebaseUser.uid, completed,
       }, { merge: true });
@@ -201,7 +208,7 @@ export function AccountProvider({ accountId, children }: { accountId: string; ch
     setLastMantra(session);
     if (session.status === 'completed') recordActivity(accountId, 'mantra', session.id);
     setProfile(current => ({ ...current, ...profileAfterPractice(current, session) }));
-    if (firebaseUser) {
+    if (firebaseUser && db) {
       void syncMantraSessions(accountId, firebaseUser);
       void saveCloudPractice(firebaseUser, session).catch(() => console.warn('Could not back up the practice to Firestore'));
     } else {

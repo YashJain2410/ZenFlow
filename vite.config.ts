@@ -16,5 +16,10 @@ export default defineConfig({
   },
   server: {
     hmr: process.env.DISABLE_HMR !== 'true',
+    proxy: process.env.VITE_FIREBASE_AUTH_EMULATOR_SAME_ORIGIN === 'true' ? {
+      '/identitytoolkit.googleapis.com/': 'http://127.0.0.1:9099',
+      '/securetoken.googleapis.com/': 'http://127.0.0.1:9099',
+      '/emulator/auth/': 'http://127.0.0.1:9099',
+    } : undefined,
   },
 });

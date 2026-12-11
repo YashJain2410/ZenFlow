@@ -78,4 +78,6 @@ The browser consumes the exported file without uploading it. Native exporters re
 
 For Google sign-in on `http://localhost:3000`, the Firebase project must enable Google and list `localhost` under Authentication → Settings → Authorized domains. Open the app using the hostname you authorized. Enable Email/Password under Authentication → Sign-in method for password sign-in and password reset. After editing local Firebase web settings, restart the development server.
 
-To test with a local Firebase Auth Emulator, set `VITE_FIREBASE_AUTH_EMULATOR_URL=http://127.0.0.1:9099` in your development environment and start the emulator separately. Production builds always use the configured Firebase project.
+To test with Firebase’s local emulator, run `npm run auth:emulator` in one terminal. When it is ready, activate the Python virtual environment and run `npm run dev:auth` in a second terminal. Open `http://localhost:3002` on the Mac, or use its Wi-Fi IP with port `3002` on a phone on the same network. Signup creates disposable accounts for the `demo-zenflow` project. Use only test credentials, especially on the Wi-Fi preview. The emulator keeps test accounts under the ignored `.data/zenflow-auth` directory on a clean shutdown. Use the printed emulator reset link to exercise password changes.
+
+The Wi-Fi app forwards sign-in requests to the loopback emulator. Production builds use the configured Firebase project and keep normal token verification. The local emulator disables cloud profile and mantra sync.

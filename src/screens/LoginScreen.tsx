@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { OfflineReady } from '../wellness/OfflineReady';
 import { Button } from '../components/UI';
-import { isFirebaseConfigured } from '../lib/firebase';
+import { isAuthEmulated, isFirebaseConfigured } from '../lib/firebase';
 import { authErrorCode, authFeedback } from '../lib/authFeedback';
 import { useZenFlowAuth } from '../context/AppContext';
 import { AnchorArtwork } from './home/AnchorArtwork';
@@ -94,6 +94,7 @@ export function LoginScreen({ onSOS, loadingAccount }: { onSOS: () => void; load
         )}
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         {notice && <p role="status" className="zen-label">{notice}</p>}
+        {isAuthEmulated && <p className="zen-label">Local test accounts only. Use a test email and password.</p>}
         <Button variant="ghost" className="w-full" onClick={onSOS}>Open Crisis Mode</Button>
         <OfflineReady />
       </div>
